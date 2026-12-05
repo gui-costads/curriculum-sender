@@ -1,0 +1,201 @@
+# CLAUDE.md — curriculum-sender
+
+## Visão geral
+
+Sistema pessoal que recebe o **link de uma vaga**, extrai a descrição, e gera uma versão do
+**currículo base** do usuário ajustada para aquela vaga usando um LLM. Cada vaga enviada e cada
+currículo gerado ficam salvos no PostgreSQL para consulta posterior.
+
+É um projeto **open source e self-hosted, de uso individual**: quem clona o repositório coloca o
+próprio currículo e roda localmente ou no próprio servidor. Cada instalação atende uma única pessoa
+— por isso não há login nem multiusuário (ver `docs/adr/0001-single-user-self-hosted.md`).
+
+## Propósito de aprendizado
+
+Além de resolver o problema, este projeto é um **laboratório de estudo** de Go, Angular, DDD,
+TDD e de tomada de decisões técnicas. Por isso, ao trabalhar aqui:
+
+- **Sempre explique o porquê** de cada escolha: por que esta biblioteca, este padrão, esta estrutura — e qual alternativa foi descartada.
+- **Explique o que o código faz** ao introduzir um conceito novo, principalmente idiomas de **Go** (interfaces implícitas, `context`, tratamento de erros com `%w`, goroutines, pacotes `internal/`, build tags...) e de **Angular** (componentes standalone, signals, services, DI, RxJS...).
+- Prefira passos pequenos que deixem o raciocínio visível a grandes blocos de código prontos.
+- Quando houver um trade-off relevante, apresente as opções antes de decidir; decisões difíceis de reverter viram ADR em `docs/adr/`.
+- Funcionalidades marcadas como "estudo futuro" (ex.: processamento assíncrono) não são implementadas até serem pedidas, mas podem ser discutidas.
+
+- **Backend (fase atual):** API REST em Go — pasta `curriculum-sender-api/`
+- **Frontend (fase futura):** Angular — pasta `curriculum-sender-front/` (vazia até a API estar pronta)
+- **Monorepo:** um único repositório git com API, front e a documentação compartilhada (CLAUDE.md, GLOSSARY.md, docs/adr/)
+- **Banco:** PostgreSQL
+- **LLM:** apenas Claude (Anthropic) via SDK oficial `github.com/anthropics/anthropic-sdk-go`, sempre atrás de uma interface (port). Cada instalação usa a própria `ANTHROPIC_API_KEY`. Outro provedor só entra se pedido — seria um novo adapter, sem mexer no domínio.
+
+## Princípios obrigatórios
+
+### TDD
+- Todo código de produção nasce de um teste que falhou primeiro: **Red → Green → Refactor**.
+- Não escrever código de produção sem um teste que o exija. Ao implementar uma feature, mostre/escreva o teste antes da implementação.
+- Testes de domínio e de aplicação são unitários, rápidos e sem I/O (usar fakes das interfaces).
+- Testes de infraestrutura (Postgres, HTTP fetch, LLM) são de integração e ficam atrás da build tag `integration`.
+- Preferir testes table-driven e o pacote padrão `testing`. Sem frameworks de mock: fakes escritos à mão no pacote de teste.
+
+### DDD
+- O domínio é o centro: **não importa nada** de infraestrutura, HTTP, SQL ou SDK de LLM.
+- Regras de negócio e invariantes vivem nas entidades/value objects, não nos handlers nem nos repositórios.
+- Entidades são criadas por construtores (`NewX(...) (*X, error)`) que validam invariantes; campos não exportados quando a invariante precisa ser protegida.
+- Repositórios e serviços externos são **interfaces definidas no domínio/aplicação** e implementadas na infraestrutura.
+- Usar a linguagem ubíqua do `GLOSSARY.md` em nomes de tipos, funções, tabelas e rotas.
+
+### DRY
+- Extrair duplicação de **conhecimento** (regras, validações, mapeamentos), não de coincidência. Duas linhas parecidas com motivos diferentes para mudar não são duplicação.
+
+### YAGNI
+- Implementar só o que a funcionalidade atual precisa. Nada de autenticação multiusuário, filas, cache, microserviços ou abstrações "para o futuro" sem pedido explícito.
+- Não adicionar dependência externa se a biblioteca padrão resolve.
+
+## Linguagem ubíqua e decisões
+
+- **Termos do domínio:** `GLOSSARY.md` (fonte única — não duplicar definições aqui).
+- **Decisões arquiteturais:** `docs/adr/`.
+- Ports principais: **JobFetcher** (URL → texto da vaga) e **ResumeTailor** (Resume + vaga → currículo ajustado, implementado com Claude).
+
+### Formato do currículo (decidido)
+
+Resume e TailoredResume usam o **mesmo modelo JSON estruturado** (definido no domínio e
+validado na entrada). O ajuste produz um JSON com o mesmo schema do base, o que permite comparar
+os dois e renderizar ambos do mesmo jeito no frontend. Armazenado como `jsonb` no Postgres.
+
+```json
+{
+  "name": "", "headline": "", "summary": "",
+  "contact": { "email": "", "phone": "", "location": "", "links": [{ "label": "", "url": "" }] },
+  "skills": [""],
+  "experiences": [{ "company": "", "role": "", "startDate": "2024-01", "endDate": null, "highlights": [""] }],
+  "education": [{ "institution": "", "degree": "", "startDate": "", "endDate": "" }],
+  "certifications": [{ "name": "", "issuer": "", "date": "" }],
+  "languages": [{ "name": "", "level": "" }]
+}
+```
+
+- Datas no formato `YYYY-MM`; `endDate: null` significa emprego atual.
+- Campos obrigatórios mínimos: `name` e ao menos uma `experiences` ou `education`.
+- Única diferença no TailoredResume: cada highlight vira `{ "text": "...", "source": 0 }`, onde `source` é o índice do highlight original na mesma experiência. Índice posicional é seguro porque a ResumeVersion é imutável.
+- O LLM recebe e devolve esse schema (saída estruturada / tool use); a resposta é validada pelo domínio antes de salvar.
+
+### Regra inegociável: o ajuste NUNCA inventa
+
+O currículo ajustado só pode conter o que a pessoa escreveu no currículo base. Isso vale para o
+prompt do LLM **e** é verificado no domínio — nunca confiar só no prompt.
+
+- **Pode:** reescrever `headline` e `summary`; reordenar e filtrar `skills`; reordenar e reescrever o texto dos `highlights`; omitir highlights irrelevantes para a vaga.
+- **Não pode:** criar experiência, empresa, cargo, data, formação, certificação, idioma ou skill que não exista no base; alterar empresa, cargo, datas, formação ou certificações; remover uma experiência inteira; atribuir conquistas, números ou tecnologias que não estejam no texto original.
+- O domínio compara a ResumeVersion × TailoredResume e **rejeita** o resultado que tiver Fabrication. Resultado rejeitado não é salvo.
+
+**Verificações de Fabrication (no domínio, com testes):**
+1. **Estrutura preservada:** mesmas experiências, formações e certificações, na mesma ordem, com empresa, instituição, datas e nomes de certificação idênticos. Cargo (`role`) e curso (`degree`) também ficam idênticos, **exceto** quando o idioma da vaga é diferente do base — aí podem ser apenas traduzidos.
+2. **Highlights rastreáveis:** cada highlight do ajustado aponta (`source`) para um highlight original da **mesma experiência**; sem origem ou origem inexistente → rejeitado.
+3. **Números não aparecem do nada:** todo número/percentual/valor no texto de um highlight precisa existir no highlight de origem; em `headline`/`summary`, precisa existir em algum texto da ResumeVersion. ("aumentei vendas" nunca vira "aumentei vendas em 40%".)
+4. **Skills por correspondência exata:** toda skill do ajustado está escrita exatamente igual na ResumeVersion. Sem sinônimos e sem tradução — se a pessoa quer "Go" e "Golang", coloca as duas no base.
+5. **Tempo de experiência não é calculado:** o LLM não escreve "X anos de experiência" a menos que isso esteja escrito no texto do base (consequência direta da regra 3).
+
+**Quando há Fabrication:** o caso de uso tenta **uma única vez de novo**, enviando ao LLM a lista de violações. Se falhar de novo, a API responde erro (`422`) com as violações e nada é salvo.
+
+O que não dá para verificar mecanicamente (o sentido de uma frase reescrita) é responsabilidade do prompt e da revisão do Owner.
+
+### Outras regras de domínio
+- Uma URL de vaga precisa ser `http`/`https` válida.
+- O texto da vaga vem da leitura automática do link **ou** é colado pelo usuário. Se a leitura falhar (bloqueio, login, página vazia), a API responde com um erro explícito dizendo que não conseguiu ler a vaga, e o usuário reenvia com o texto colado. Nunca gerar currículo sem texto de vaga.
+- **Versões do Resume:** cada vez que o base é salvo nasce uma nova ResumeVersion imutável; a mais recente é a ativa. Versões antigas nunca são alteradas nem apagadas.
+- Um TailoredResume sempre referencia a JobPosting e a ResumeVersion usadas, e é imutável depois de criado.
+- **Mesma vaga de novo:** enviar uma URL já existente reaproveita a JobPosting e gera um novo TailoredResume para ela. Uma vaga tem 1..N currículos ajustados; o mais recente é o atual.
+- **Idioma:** o TailoredResume é escrito no idioma da JobDescription (traduzindo o conteúdo do base quando necessário, sem acrescentar fatos).
+- **Título e empresa da vaga** são extraídos pelo LLM na mesma chamada do Tailoring (sem parser de HTML por site).
+- **Importação de currículo (PDF/DOCX):** gera apenas um **ResumeDraft**, nunca uma ResumeVersion.
+  - Aceita **1..N arquivos** numa mesma importação; o conteúdo de todos é unido num único rascunho (todas as experiências e highlights), para o Tailoring ter mais material para escolher.
+  - PDF é enviado direto ao Claude (leitura nativa de PDF). DOCX tem o texto extraído em Go com stdlib (`archive/zip` + `encoding/xml`) e o texto vai ao Claude. O Claude devolve o rascunho no schema do currículo.
+  - O Owner revisa/corrige o rascunho e só então salva com `PUT /api/resume`, criando a ResumeVersion. Motivo: o base é a referência da verificação de Fabrication — um erro de extração salvo direto viraria "fato".
+  - Os arquivos enviados **não são armazenados**; só o JSON revisado é salvo.
+- **Fora do escopo por enquanto:** acompanhamento de candidatura (enviado, entrevista, recusado).
+
+## Arquitetura (backend)
+
+Arquitetura hexagonal (ports & adapters) organizada por camadas DDD:
+
+```
+curriculum-sender-api/
+├── cmd/api/main.go              # composition root: lê config, monta dependências, sobe o servidor
+├── internal/
+│   ├── domain/                  # entidades, value objects, erros de domínio, interfaces de repositório
+│   │   ├── resume/
+│   │   ├── job/
+│   │   └── tailoring/
+│   ├── application/             # casos de uso (orquestram domínio + ports), sem detalhes técnicos
+│   ├── infrastructure/          # adapters: implementações das interfaces
+│   │   ├── postgres/            # repositórios (pgx)
+│   │   ├── fetcher/             # JobFetcher via HTTP + extração de texto do HTML
+│   │   ├── docx/                # extração de texto de DOCX (stdlib)
+│   │   └── llm/                 # ResumeTailor e conversão de currículo via Claude
+│   └── interfaces/http/         # handlers, DTOs request/response, roteamento, middlewares
+├── migrations/                  # SQL versionado (NNNN_descricao.up.sql / .down.sql)
+└── go.mod
+```
+
+Regra de dependência: `interfaces → application → domain` e `infrastructure → domain/application`.
+O domínio não depende de ninguém. Só o `cmd/api` conhece as implementações concretas.
+
+### Casos de uso iniciais
+1. `SaveResume` — valida o currículo e cria uma nova ResumeVersion.
+2. `GetResume` — retorna a ResumeVersion ativa.
+3. `ImportResume(files)` — converte 1..N arquivos PDF/DOCX num ResumeDraft (não persiste nada).
+4. `TailorResumeForJob(url, description?)` — obtém a JobDescription (texto colado ou JobFetcher), cria/reaproveita a JobPosting, carrega a ResumeVersion ativa, gera o ajuste (ResumeTailor), verifica Fabrication (com 1 nova tentativa) e salva o TailoredResume.
+5. `ListJobPostings` / `GetJobPosting(id)` — histórico de vagas com seus currículos ajustados.
+
+### API (rascunho)
+| Método | Rota | Descrição |
+|---|---|---|
+| `PUT` | `/api/resume` | Salva o currículo base |
+| `GET` | `/api/resume` | Retorna o currículo base |
+| `POST` | `/api/resume/import` | `multipart/form-data` com 1..N arquivos PDF/DOCX → devolve um ResumeDraft (não salva) |
+| `POST` | `/api/jobs` | `{ "url": "...", "description": "opcional, texto colado" }` → cria vaga + currículo ajustado |
+| `GET` | `/api/jobs` | Lista vagas enviadas |
+| `GET` | `/api/jobs/{id}` | Detalhe da vaga com o currículo ajustado |
+
+## Stack e convenções técnicas
+
+- **Go 1.26**, roteamento com `net/http` padrão (`http.ServeMux` com padrões `METHOD /path/{id}`).
+- **Postgres:** driver `github.com/jackc/pgx/v5`; SQL escrito à mão nos repositórios; IDs `uuid`; timestamps `timestamptz` em UTC.
+- **Ambiente local:** PostgreSQL instalado nativamente na máquina (sem Docker); DBeaver para inspecionar o banco. Testes de integração usam um banco separado (`curriculum_sender_test`).
+- **Migrations:** arquivos SQL em `curriculum-sender-api/migrations/` aplicados com `golang-migrate`.
+- **Config:** apenas variáveis de ambiente (`DATABASE_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `HTTP_PORT`). Nunca commitar segredos; manter um `.env.example`.
+- **Erros:** erros de domínio como valores sentinela/tipados (`ErrInvalidURL`, `ErrResumeNotFound`...), envoltos com `fmt.Errorf("...: %w", err)`. O mapeamento erro → status HTTP acontece só na camada `interfaces/http`.
+- **Context:** todo método que faz I/O recebe `ctx context.Context` como primeiro parâmetro.
+- **Logs:** `log/slog` estruturado.
+- **Nomes:** código, identificadores, tabelas e commits em inglês; documentação e conversa em português.
+
+## Comandos
+
+Executar a partir de `curriculum-sender-api/`:
+
+```powershell
+go test ./...                          # testes unitários
+go test -tags=integration ./...        # testes de integração (requer Postgres em DATABASE_URL)
+go vet ./...
+gofmt -l .
+go run ./cmd/api
+```
+
+**Windows:** o Smart App Control bloqueia os executáveis de teste que o Go cria em `AppData\Temp`
+("An Application Control policy has blocked this file"). Use outro diretório temporário:
+`$env:GOTMPDIR = "$HOME\.gotmp"` (PowerShell) ou `GOTMPDIR="C:/Users/<user>/.gotmp"` (bash).
+
+Antes de considerar uma tarefa concluída: `gofmt`, `go vet` e `go test ./...` passando.
+
+## Fluxo de trabalho com o Claude
+
+1. Discutir/planejar a funcionalidade e os termos do domínio envolvidos.
+2. Escrever o teste que falha e rodá-lo para confirmar a falha.
+3. Implementar o mínimo para passar.
+4. Refatorar mantendo os testes verdes.
+5. Um commit pequeno por passo coerente.
+
+## Decisões em aberto
+
+- Renderização do currículo ajustado para documento (PDF/DOCX) — só quando for pedido.
+- **Estudo futuro:** geração assíncrona (fila + status da geração) como POC de aprendizado. Hoje a geração é síncrona: o `POST /api/jobs` espera o LLM e devolve o resultado.

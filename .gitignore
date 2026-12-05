@@ -1,0 +1,23 @@
+# Segredos e configuração local
+.env
+
+# Binários e artefatos de build do Go
+curriculum-sender-api/bin/
+*.exe
+*.test
+*.out
+coverage.*
+
+# Frontend (fase futura)
+curriculum-sender-front/node_modules/
+curriculum-sender-front/dist/
+curriculum-sender-front/.angular/
+
+# Editores / SO
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Configuração local do Claude Code (pessoal); as skills em .claude/skills são versionadas
+.claude/settings.local.json

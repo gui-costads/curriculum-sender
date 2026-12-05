@@ -25,7 +25,9 @@ func NewResumeService(repo resume.Repository, now func() time.Time) *ResumeServi
 // SaveResume validates the content and stores it as a new Version: version 1
 // on the first save, latest+1 afterwards.
 func (s *ResumeService) SaveResume(ctx context.Context, content resume.Resume) (resume.Version, error) {
-	now := s.now().UTC()
+	// Microseconds: the precision Postgres stores, so the saved Version and
+	// the one read back later are identical.
+	now := s.now().UTC().Truncate(time.Microsecond)
 
 	latest, err := s.repo.Latest(ctx)
 	var v resume.Version

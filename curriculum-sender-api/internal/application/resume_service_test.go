@@ -40,6 +40,21 @@ func TestSaveResume_FirstSaveCreatesVersionOne(t *testing.T) {
 	}
 }
 
+// Postgres keeps microseconds; Go's clock has nanoseconds. Truncating at
+// creation makes the PUT response match what a later GET reads back.
+func TestSaveResume_CreatedAtHasMicrosecondPrecision(t *testing.T) {
+	withNanos := time.Date(2026, 12, 5, 10, 0, 0, 123456789, time.UTC)
+	svc := NewResumeService(memory.NewResumeRepository(), func() time.Time { return withNanos })
+
+	v, err := svc.SaveResume(context.Background(), sampleResume("Ada"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if want := withNanos.Truncate(time.Microsecond); !v.CreatedAt().Equal(want) {
+		t.Errorf("CreatedAt() = %v, want %v", v.CreatedAt(), want)
+	}
+}
+
 func TestSaveResume_NextSaveCreatesNextVersion(t *testing.T) {
 	svc, _ := newService()
 	ctx := context.Background()

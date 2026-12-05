@@ -195,7 +195,7 @@ trocar `GOTMPDIR` não resolve de forma confiável. Rode os comandos Go pelo **W
 enxerga o mesmo código em `/mnt/c/...` e não passa pelo Smart App Control:
 
 ```powershell
-wsl --cd C:SERSGUILHERMEDESKTOPPROJETOSRRICULUM-SENDERRRICULUM-SENDER-API SH SCRIPTS/TEST.SH
+wsl --cd C:\Users\guilherme\Desktop\projetos\curriculum-sender\curriculum-sender-api sh scripts/test.sh
 ```
 
 `go vet ./...`, `gofmt -l .`, `go build` e `go run ./cmd/api` funcionam direto no Windows (só os binários de teste são bloqueados). Por isso a API roda no Windows e alcança o Postgres em `localhost`.
@@ -205,9 +205,10 @@ Os testes de integração rodam no WSL, que enxerga o Postgres do Windows em `lo
 Eles leem `DATABASE_URL_TEST` do `.env`:
 
 ```powershell
-wsl --cd C:SERSGUILHERMEDESKTOPPROJETOSRRICULUM-SENDERRRICULUM-SENDER-API SH SCRIPTS/TEST.SH INTEGRATION
+wsl --cd C:\Users\guilherme\Desktop\projetos\curriculum-sender\curriculum-sender-api sh scripts/test.sh integration
 ```
-O `scripts/test.sh` lê o `DATABASE_URL_TEST` do `.env` sozinho. **Não monte o comando com aspas aninhadas no Windows PowerShell 5.1**: ele remove aspas internas ao chamar programas externos (ex.: `tr -d ""` vira `tr -d r` e apaga as letras "r" da URL).
+
+O `scripts/test.sh` lê o `DATABASE_URL_TEST` do `.env` sozinho. **Não monte o comando com aspas aninhadas no Windows PowerShell 5.1**: ele remove aspas internas ao chamar programas externos (ex.: `tr -d "\r"` chega ao `sh` como `tr -d \r`, que apaga as letras "r" da URL).
 Para o Claude: no Bash deste projeto, rode `wsl.exe --cd "C:/Users/guilherme/Desktop/projetos/curriculum-sender/curriculum-sender-api" sh scripts/test.sh [integration]`.
 
 Antes de considerar uma tarefa concluída: `gofmt`, `go vet` e `go test ./...` passando.

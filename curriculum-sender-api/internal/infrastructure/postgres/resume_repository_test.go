@@ -11,6 +11,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,6 +28,11 @@ func newTestDB(t *testing.T) *pgxpool.Pool {
 	url := os.Getenv("DATABASE_URL_TEST")
 	if url == "" {
 		t.Fatal("DATABASE_URL_TEST is not set (use a separate database: tables are truncated)")
+	}
+	// pgx silently falls back to defaults (local socket, OS user) for a value
+	// it does not recognize, which hides typos behind a confusing error.
+	if !strings.HasPrefix(url, "postgres://") && !strings.HasPrefix(url, "postgresql://") {
+		t.Fatal("DATABASE_URL_TEST must start with postgres:// (check .env and shell quoting)")
 	}
 	ctx := context.Background()
 	db, err := pgxpool.New(ctx, url)

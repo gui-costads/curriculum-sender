@@ -181,9 +181,17 @@ gofmt -l .
 go run ./cmd/api
 ```
 
-**Windows:** o Smart App Control bloqueia os executáveis de teste que o Go cria em `AppData\Temp`
-("An Application Control policy has blocked this file"). Use outro diretório temporário:
-`$env:GOTMPDIR = "$HOME\.gotmp"` (PowerShell) ou `GOTMPDIR="C:/Users/<user>/.gotmp"` (bash).
+**Windows com Smart App Control ligado:** o Windows bloqueia os executáveis não assinados que o
+`go test` compila ("An Application Control policy has blocked this file"), em qualquer pasta —
+trocar `GOTMPDIR` não resolve de forma confiável. Rode os comandos Go pelo **WSL (Ubuntu)**, que
+enxerga o mesmo código em `/mnt/c/...` e não passa pelo Smart App Control:
+
+```powershell
+wsl -e sh -c "cd /mnt/c/Users/guilherme/Desktop/projetos/curriculum-sender/curriculum-sender-api && go test ./..."
+```
+
+`go vet ./...`, `gofmt -l .` e `go build` funcionam direto no Windows (não executam binários de teste).
+Para o Claude: no Bash deste projeto, rode `go test` via `wsl.exe -e sh -c "cd /mnt/c/... && go test ./..."`.
 
 Antes de considerar uma tarefa concluída: `gofmt`, `go vet` e `go test ./...` passando.
 

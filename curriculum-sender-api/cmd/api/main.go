@@ -14,7 +14,7 @@ import (
 	"time"
 
 	// Our package is also named "http"; the alias avoids clashing with net/http.
-	api "curriculum-sender-api/internal/interfaces/http"
+	api "github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/interfaces/http"
 )
 
 func main() {

@@ -5,6 +5,7 @@ package resume
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -83,6 +84,23 @@ func (r Resume) Validate() error {
 	}
 
 	return errors.Join(errs...) // nil when errs is empty
+}
+
+// clone returns a deep copy: new backing arrays for every slice and a new
+// value for every pointer, so the copy shares no memory with r.
+func (r Resume) clone() Resume {
+	c := r
+	c.Experiences = make([]Experience, len(r.Experiences))
+	for i, e := range r.Experiences {
+		e.Highlights = slices.Clone(e.Highlights)
+		if e.Period.End != nil {
+			end := *e.Period.End
+			e.Period.End = &end
+		}
+		c.Experiences[i] = e
+	}
+	c.Education = slices.Clone(r.Education) // Education has no slices or pointers inside
+	return c
 }
 
 func isBlank(s string) bool { return strings.TrimSpace(s) == "" }

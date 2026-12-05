@@ -84,6 +84,31 @@ func TestMarshal_RoundTrip(t *testing.T) {
 	}
 }
 
+// In Go a nil slice and an empty slice print the same ("[]") but are not
+// equal for reflect.DeepEqual. Decoding empty lists to nil keeps one
+// canonical form, so a resume read back from storage equals the one saved.
+// (Found by the Postgres integration test.)
+func TestRoundTrip_FromDomainKeepsEmptyListsNil(t *testing.T) {
+	start, _ := resume.ParseYearMonth("2022-01")
+	original := resume.Resume{
+		Name:        "Ada",
+		Experiences: []resume.Experience{{Company: "X", Role: "Dev", Period: resume.Period{Start: start}}},
+	}
+
+	data, err := Marshal(original) // empty lists are written as []
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	back, err := Unmarshal(data)
+	if err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+
+	if !reflect.DeepEqual(original, back) {
+		t.Errorf("round trip changed the resume:\n before %#v\n after  %#v", original, back)
+	}
+}
+
 func TestMarshal_ShapesForClients(t *testing.T) {
 	r := resume.Resume{
 		Name:        "Ada",

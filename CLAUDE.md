@@ -198,7 +198,15 @@ enxerga o mesmo código em `/mnt/c/...` e não passa pelo Smart App Control:
 wsl -e sh -c "cd /mnt/c/Users/guilherme/Desktop/projetos/curriculum-sender/curriculum-sender-api && go test ./..."
 ```
 
-`go vet ./...`, `gofmt -l .`, `go build` e `go run ./cmd/api` funcionam direto no Windows (só os binários de teste são bloqueados). Por isso a API roda no Windows e alcança o Postgres em `localhost`; já os testes de integração rodam no WSL, que só enxerga o Postgres do Windows com o *networking mirrored* do WSL ativado (`networkingMode=mirrored` em `%UserProfile%\.wslconfig`).
+`go vet ./...`, `gofmt -l .`, `go build` e `go run ./cmd/api` funcionam direto no Windows (só os binários de teste são bloqueados). Por isso a API roda no Windows e alcança o Postgres em `localhost`.
+
+Os testes de integração rodam no WSL, que enxerga o Postgres do Windows em `localhost` graças ao
+*networking mirrored* (`networkingMode=mirrored` em `%UserProfile%\.wslconfig`, já ativado nesta máquina).
+Eles leem `DATABASE_URL_TEST` do `.env`:
+
+```powershell
+wsl -e sh -c 'cd /mnt/c/Users/guilherme/Desktop/projetos/curriculum-sender/curriculum-sender-api && export $(grep -E "^DATABASE_URL_TEST=" .env | tr -d "\r") && go test -tags=integration ./...'
+```
 Para o Claude: no Bash deste projeto, rode `go test` via `wsl.exe -e sh -c "cd /mnt/c/... && go test ./..."`.
 
 Antes de considerar uma tarefa concluída: `gofmt`, `go vet` e `go test ./...` passando.

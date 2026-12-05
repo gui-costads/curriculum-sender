@@ -114,7 +114,7 @@ func (d resumeJSON) toDomain() (resume.Resume, error) {
 			Location: d.Contact.Location,
 			Links:    mapSlice(d.Contact.Links, func(l linkJSON) resume.Link { return resume.Link(l) }),
 		},
-		Skills: d.Skills,
+		Skills: nilIfEmpty(d.Skills),
 		Languages: mapSlice(d.Languages, func(l languageJSON) resume.Language {
 			return resume.Language(l)
 		}),
@@ -131,7 +131,7 @@ func (d resumeJSON) toDomain() (resume.Resume, error) {
 				Start: date(fmt.Sprintf("experiences[%d].startDate", i), e.StartDate),
 				End:   date(fmt.Sprintf("experiences[%d].endDate", i), end),
 			},
-			Highlights: e.Highlights,
+			Highlights: nilIfEmpty(e.Highlights),
 		})
 	}
 	for i, e := range d.Education {
@@ -169,10 +169,10 @@ func Marshal(r resume.Resume) ([]byte, error) {
 			Email:    r.Contact.Email,
 			Phone:    r.Contact.Phone,
 			Location: r.Contact.Location,
-			Links:    mapSlice(r.Contact.Links, func(l resume.Link) linkJSON { return linkJSON(l) }),
+			Links:    orEmpty(mapSlice(r.Contact.Links, func(l resume.Link) linkJSON { return linkJSON(l) })),
 		},
 		Skills: orEmpty(r.Skills),
-		Experiences: mapSlice(r.Experiences, func(e resume.Experience) experienceJSON {
+		Experiences: orEmpty(mapSlice(r.Experiences, func(e resume.Experience) experienceJSON {
 			var end *string
 			if !e.Period.IsCurrent() {
 				s := e.Period.End.String()
@@ -185,26 +185,34 @@ func Marshal(r resume.Resume) ([]byte, error) {
 				EndDate:    end,
 				Highlights: orEmpty(e.Highlights),
 			}
-		}),
-		Education: mapSlice(r.Education, func(e resume.Education) educationJSON {
+		})),
+		Education: orEmpty(mapSlice(r.Education, func(e resume.Education) educationJSON {
 			return educationJSON{
 				Institution: e.Institution,
 				Degree:      e.Degree,
 				StartDate:   e.Period.Start.String(),
 				EndDate:     e.Period.End.String(),
 			}
-		}),
-		Certifications: mapSlice(r.Certifications, func(c resume.Certification) certificationJSON {
+		})),
+		Certifications: orEmpty(mapSlice(r.Certifications, func(c resume.Certification) certificationJSON {
 			return certificationJSON{Name: c.Name, Issuer: c.Issuer, Date: c.Date.String()}
-		}),
-		Languages: mapSlice(r.Languages, func(l resume.Language) languageJSON { return languageJSON(l) }),
+		})),
+		Languages: orEmpty(mapSlice(r.Languages, func(l resume.Language) languageJSON { return languageJSON(l) })),
 	}
 	return json.Marshal(doc)
 }
 
-// mapSlice converts every element with f. It always returns a non-nil slice,
-// so empty lists are encoded as [] instead of null.
+// Canonical form of lists:
+//   - in the domain, an empty list is always nil (see nilIfEmpty), so a resume
+//     read back from storage is reflect.DeepEqual to the one saved;
+//   - in JSON, a list is always [] and never null (see orEmpty), so clients can
+//     iterate without null checks.
+
+// mapSlice converts every element with f; an empty input gives nil.
 func mapSlice[From, To any](in []From, f func(From) To) []To {
+	if len(in) == 0 {
+		return nil
+	}
 	out := make([]To, 0, len(in))
 	for _, v := range in {
 		out = append(out, f(v))
@@ -212,9 +220,16 @@ func mapSlice[From, To any](in []From, f func(From) To) []To {
 	return out
 }
 
-func orEmpty(s []string) []string {
+func nilIfEmpty[T any](s []T) []T {
+	if len(s) == 0 {
+		return nil
+	}
+	return s
+}
+
+func orEmpty[T any](s []T) []T {
 	if s == nil {
-		return []string{}
+		return []T{}
 	}
 	return s
 }

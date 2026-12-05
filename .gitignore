@@ -1,5 +1,6 @@
 # Segredos e configuração local
 .env
+**/.env
 
 # Binários e artefatos de build do Go
 curriculum-sender-api/bin/

@@ -1,13 +1,12 @@
 package resume
 
 import (
-	"errors"
 	"fmt"
 	"time"
 )
 
 // ErrInvalidYearMonth is returned when a date is not in the YYYY-MM format.
-var ErrInvalidYearMonth = errors.New("invalid year-month, expected YYYY-MM")
+var ErrInvalidYearMonth = ruleViolation("invalid year-month, expected YYYY-MM")
 
 // YearMonth is a value object for the month-precision dates used in a resume.
 // Its fields are unexported so a YearMonth can only be built by ParseYearMonth,
@@ -34,7 +33,14 @@ func (ym YearMonth) Before(other YearMonth) bool {
 	return ym.month < other.month
 }
 
-// String formats the value back to "YYYY-MM".
+// IsZero reports whether ym is the zero value, used for optional dates
+// ("not informed"), the same convention as time.Time.IsZero.
+func (ym YearMonth) IsZero() bool { return ym == YearMonth{} }
+
+// String formats the value back to "YYYY-MM", or "" for the zero value.
 func (ym YearMonth) String() string {
+	if ym.IsZero() {
+		return ""
+	}
 	return fmt.Sprintf("%04d-%02d", ym.year, ym.month)
 }

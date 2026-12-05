@@ -160,10 +160,12 @@ O domínio não depende de ninguém. Só o `cmd/api` conhece as implementações
 ## Stack e convenções técnicas
 
 - **Go 1.26**, roteamento com `net/http` padrão (`http.ServeMux` com padrões `METHOD /path/{id}`).
-- **Postgres:** driver `github.com/jackc/pgx/v5`; SQL escrito à mão nos repositórios; IDs `uuid`; timestamps `timestamptz` em UTC.
+- **Postgres:** driver `github.com/jackc/pgx/v5` (pool `pgxpool`); SQL escrito à mão nos repositórios, sempre com parâmetros `$1`; timestamps `timestamptz` em UTC. IDs: o número sequencial quando a entidade é única por instalação (ResumeVersion); `uuid` quando houver várias (JobPosting, TailoredResume).
+- **Formato JSON do currículo:** definido **uma vez** em `internal/domain/resume/resumejson` e usado pela API, pelo `jsonb` e (depois) pelo LLM. As structs do domínio não têm tags `json`.
+- **Erros de regra de negócio** do currículo também casam com `resume.ErrInvalid` (via `ruleViolation`); a camada HTTP usa isso para responder `422` sem listar cada regra.
 - **Ambiente local:** PostgreSQL instalado nativamente na máquina (sem Docker); DBeaver para inspecionar o banco. Testes de integração usam um banco separado (`curriculum_sender_test`).
-- **Migrations:** arquivos SQL em `curriculum-sender-api/migrations/` aplicados com `golang-migrate`.
-- **Config:** apenas variáveis de ambiente (`DATABASE_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `HTTP_PORT`). Nunca commitar segredos; manter um `.env.example`.
+- **Migrations:** arquivos `NNNN_descricao.sql` em `curriculum-sender-api/migrations/`, embutidos no binário com `embed` e aplicados automaticamente na subida da API por um executor próprio (`postgres.Migrate`, tabela `schema_migrations`). Só "up": nunca editar um arquivo já commitado — criar um novo. (Sem `golang-migrate`: evitamos dezenas de dependências para algo que cabe em ~40 linhas.)
+- **Config:** apenas variáveis de ambiente (`DATABASE_URL`, `DATABASE_URL_TEST`, `HTTP_PORT`; depois `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`). Modelo em `curriculum-sender-api/.env.example`; o `.env` real é ignorado pelo git. Nunca commitar segredos.
 - **Erros:** erros de domínio como valores sentinela/tipados (`ErrInvalidURL`, `ErrResumeNotFound`...), envoltos com `fmt.Errorf("...: %w", err)`. O mapeamento erro → status HTTP acontece só na camada `interfaces/http`.
 - **Context:** todo método que faz I/O recebe `ctx context.Context` como primeiro parâmetro.
 - **Logs:** `log/slog` estruturado.
@@ -175,10 +177,16 @@ Executar a partir de `curriculum-sender-api/`:
 
 ```powershell
 go test ./...                          # testes unitários
-go test -tags=integration ./...        # testes de integração (requer Postgres em DATABASE_URL)
+go test -tags=integration ./...        # testes de integração (requer Postgres em DATABASE_URL_TEST)
 go vet ./...
 gofmt -l .
-go run ./cmd/api
+go run ./cmd/api                       # requer DATABASE_URL
+```
+
+O Go não lê `.env` sozinho. Para carregar o `.env` na sessão do PowerShell antes do `go run`:
+
+```powershell
+Get-Content .env | Where-Object { $_ -match '^\s*[^#\s].*=' } | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$($k.Trim())" $v.Trim() }
 ```
 
 **Windows com Smart App Control ligado:** o Windows bloqueia os executáveis não assinados que o
@@ -190,7 +198,7 @@ enxerga o mesmo código em `/mnt/c/...` e não passa pelo Smart App Control:
 wsl -e sh -c "cd /mnt/c/Users/guilherme/Desktop/projetos/curriculum-sender/curriculum-sender-api && go test ./..."
 ```
 
-`go vet ./...`, `gofmt -l .` e `go build` funcionam direto no Windows (não executam binários de teste).
+`go vet ./...`, `gofmt -l .`, `go build` e `go run ./cmd/api` funcionam direto no Windows (só os binários de teste são bloqueados). Por isso a API roda no Windows e alcança o Postgres em `localhost`; já os testes de integração rodam no WSL, que só enxerga o Postgres do Windows com o *networking mirrored* do WSL ativado (`networkingMode=mirrored` em `%UserProfile%\.wslconfig`).
 Para o Claude: no Bash deste projeto, rode `go test` via `wsl.exe -e sh -c "cd /mnt/c/... && go test ./..."`.
 
 Antes de considerar uma tarefa concluída: `gofmt`, `go vet` e `go test ./...` passando.

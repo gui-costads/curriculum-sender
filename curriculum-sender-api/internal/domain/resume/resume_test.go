@@ -14,23 +14,32 @@ func mustYM(t *testing.T, s string) YearMonth {
 	return ym
 }
 
-func ptr[T any](v T) *T { return &v }
-
 // validResume returns a Resume that passes every rule; each test breaks one rule.
 func validResume(t *testing.T) Resume {
 	t.Helper()
 	return Resume{
-		Name: "Ada Lovelace",
+		Name:     "Ada Lovelace",
+		Headline: "Backend Developer",
+		Summary:  "Backend developer focused on Go.",
+		Contact: Contact{
+			Email:    "ada@example.com",
+			Location: "London",
+			Links:    []Link{{Label: "GitHub", URL: "https://github.com/ada"}},
+		},
+		Skills: []string{"Go", "PostgreSQL"},
 		Experiences: []Experience{{
 			Company:    "Analytical Engines Ltd",
 			Role:       "Backend Developer",
-			Period:     Period{Start: mustYM(t, "2022-01"), End: ptr(mustYM(t, "2024-06"))},
+			Period:     Period{Start: mustYM(t, "2022-01"), End: mustYM(t, "2024-06")},
 			Highlights: []string{"Built the payment API in Go"},
 		}},
 		Education: []Education{{
 			Institution: "University of London",
 			Degree:      "BSc Computer Science",
+			Period:      Period{Start: mustYM(t, "2018-02"), End: mustYM(t, "2021-12")},
 		}},
+		Certifications: []Certification{{Name: "AWS Developer", Issuer: "AWS", Date: mustYM(t, "2023-05")}},
+		Languages:      []Language{{Name: "English", Level: "Native"}},
 	}
 }
 
@@ -42,22 +51,23 @@ func TestResume_Validate_ValidResume(t *testing.T) {
 
 func TestResume_Validate_CurrentJobHasNoEnd(t *testing.T) {
 	r := validResume(t)
-	r.Experiences[0].Period.End = nil
+	r.Experiences[0].Period.End = YearMonth{}
 
 	if err := r.Validate(); err != nil {
 		t.Fatalf("current job (no end date) should be valid, got %v", err)
 	}
 	if !r.Experiences[0].Period.IsCurrent() {
-		t.Error("IsCurrent() = false, want true when End is nil")
+		t.Error("IsCurrent() = false, want true when End is zero")
 	}
 }
 
-func TestResume_Validate_OnlyEducationIsEnough(t *testing.T) {
-	r := validResume(t)
-	r.Experiences = nil
-
+func TestResume_Validate_OptionalFieldsCanBeEmpty(t *testing.T) {
+	r := Resume{
+		Name:      "Ada Lovelace",
+		Education: []Education{{Institution: "University of London", Degree: "BSc"}},
+	}
 	if err := r.Validate(); err != nil {
-		t.Fatalf("resume with only education should be valid, got %v", err)
+		t.Fatalf("resume with only required fields should be valid, got %v", err)
 	}
 }
 
@@ -73,11 +83,19 @@ func TestResume_Validate_Violations(t *testing.T) {
 		}, ErrNoExperienceOrEducation},
 		{"experience without company", func(r *Resume, t *testing.T) { r.Experiences[0].Company = "" }, ErrCompanyRequired},
 		{"experience without role", func(r *Resume, t *testing.T) { r.Experiences[0].Role = "" }, ErrRoleRequired},
+		{"experience without start date", func(r *Resume, t *testing.T) {
+			r.Experiences[0].Period.Start = YearMonth{}
+		}, ErrStartDateRequired},
 		{"experience ends before it starts", func(r *Resume, t *testing.T) {
-			r.Experiences[0].Period = Period{Start: mustYM(t, "2024-06"), End: ptr(mustYM(t, "2022-01"))}
+			r.Experiences[0].Period = Period{Start: mustYM(t, "2024-06"), End: mustYM(t, "2022-01")}
 		}, ErrEndBeforeStart},
 		{"education without institution", func(r *Resume, t *testing.T) { r.Education[0].Institution = "" }, ErrInstitutionRequired},
 		{"education without degree", func(r *Resume, t *testing.T) { r.Education[0].Degree = "" }, ErrDegreeRequired},
+		{"education ends before it starts", func(r *Resume, t *testing.T) {
+			r.Education[0].Period = Period{Start: mustYM(t, "2021-12"), End: mustYM(t, "2018-02")}
+		}, ErrEndBeforeStart},
+		{"certification without name", func(r *Resume, t *testing.T) { r.Certifications[0].Name = "" }, ErrCertificationNameRequired},
+		{"blank skill", func(r *Resume, t *testing.T) { r.Skills = append(r.Skills, " ") }, ErrBlankSkill},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -89,6 +107,24 @@ func TestResume_Validate_Violations(t *testing.T) {
 				t.Errorf("Validate() error = %v, want %v", err, tt.want)
 			}
 		})
+	}
+}
+
+// Adapters (e.g. HTTP) only need to know "this is a broken business rule",
+// not the list of every rule, so every rule error also matches ErrInvalid.
+func TestRuleErrors_AllMatchErrInvalid(t *testing.T) {
+	r := validResume(t)
+	r.Name = ""
+	r.Skills = []string{""}
+
+	if err := r.Validate(); !errors.Is(err, ErrInvalid) {
+		t.Errorf("Validate() error = %v, want it to match ErrInvalid", err)
+	}
+	if _, err := ParseYearMonth("bad"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("ParseYearMonth error = %v, want it to match ErrInvalid", err)
+	}
+	if errors.Is(ErrNameRequired, ErrCompanyRequired) {
+		t.Error("distinct rule errors must not match each other")
 	}
 }
 

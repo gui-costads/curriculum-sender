@@ -12,21 +12,41 @@ import (
 // Validation errors. They are sentinel values so callers (and tests) can
 // check them with errors.Is, even after they are wrapped with context.
 var (
-	ErrNameRequired            = errors.New("name is required")
-	ErrNoExperienceOrEducation = errors.New("at least one experience or education is required")
-	ErrCompanyRequired         = errors.New("company is required")
-	ErrRoleRequired            = errors.New("role is required")
-	ErrEndBeforeStart          = errors.New("end date is before start date")
-	ErrInstitutionRequired     = errors.New("institution is required")
-	ErrDegreeRequired          = errors.New("degree is required")
+	ErrNameRequired              = ruleViolation("name is required")
+	ErrNoExperienceOrEducation   = ruleViolation("at least one experience or education is required")
+	ErrCompanyRequired           = ruleViolation("company is required")
+	ErrRoleRequired              = ruleViolation("role is required")
+	ErrStartDateRequired         = ruleViolation("start date is required")
+	ErrEndBeforeStart            = ruleViolation("end date is before start date")
+	ErrInstitutionRequired       = ruleViolation("institution is required")
+	ErrDegreeRequired            = ruleViolation("degree is required")
+	ErrCertificationNameRequired = ruleViolation("certification name is required")
+	ErrBlankSkill                = ruleViolation("skill cannot be blank")
 )
 
-// Resume is the content of a resume. Fields grow as the rules that need them
-// are implemented (YAGNI).
+// Resume is the content of a resume, mirroring the JSON schema in CLAUDE.md.
 type Resume struct {
-	Name        string
-	Experiences []Experience
-	Education   []Education
+	Name           string
+	Headline       string
+	Summary        string
+	Contact        Contact
+	Skills         []string
+	Experiences    []Experience
+	Education      []Education
+	Certifications []Certification
+	Languages      []Language
+}
+
+type Contact struct {
+	Email    string
+	Phone    string
+	Location string
+	Links    []Link
+}
+
+type Link struct {
+	Label string
+	URL   string
 }
 
 // Experience is one job in the Owner's career.
@@ -37,25 +57,45 @@ type Experience struct {
 	Highlights []string
 }
 
-// Education is one degree or course.
+// Education is one degree or course. Its dates are optional.
 type Education struct {
 	Institution string
 	Degree      string
+	Period      Period
 }
 
-// Period is the time span of an Experience. A nil End means the job is current.
+type Certification struct {
+	Name   string
+	Issuer string
+	Date   YearMonth // optional: zero value means "not informed"
+}
+
+type Language struct {
+	Name  string
+	Level string
+}
+
+// Period is a time span. A zero End means "ongoing" (e.g. the current job).
 type Period struct {
 	Start YearMonth
-	End   *YearMonth
+	End   YearMonth
 }
 
 // IsCurrent reports whether the period has no end date.
-func (p Period) IsCurrent() bool { return p.End == nil }
+func (p Period) IsCurrent() bool { return p.End.IsZero() }
+
+// endsBeforeStart is true only when both dates exist and End < Start.
+func (p Period) endsBeforeStart() bool {
+	return !p.Start.IsZero() && !p.End.IsZero() && p.End.Before(p.Start)
+}
 
 // Validate checks every rule and returns all violations joined together,
 // so the Owner can fix the whole resume in one go instead of one error at a time.
 func (r Resume) Validate() error {
 	var errs []error
+	add := func(format string, i int, err error) {
+		errs = append(errs, fmt.Errorf(format+": %w", i, err))
+	}
 
 	if isBlank(r.Name) {
 		errs = append(errs, ErrNameRequired)
@@ -63,43 +103,59 @@ func (r Resume) Validate() error {
 	if len(r.Experiences) == 0 && len(r.Education) == 0 {
 		errs = append(errs, ErrNoExperienceOrEducation)
 	}
+	for i, s := range r.Skills {
+		if isBlank(s) {
+			add("skill %d", i, ErrBlankSkill)
+		}
+	}
 	for i, e := range r.Experiences {
 		if isBlank(e.Company) {
-			errs = append(errs, fmt.Errorf("experience %d: %w", i, ErrCompanyRequired))
+			add("experience %d", i, ErrCompanyRequired)
 		}
 		if isBlank(e.Role) {
-			errs = append(errs, fmt.Errorf("experience %d: %w", i, ErrRoleRequired))
+			add("experience %d", i, ErrRoleRequired)
 		}
-		if !e.Period.IsCurrent() && e.Period.End.Before(e.Period.Start) {
-			errs = append(errs, fmt.Errorf("experience %d: %w", i, ErrEndBeforeStart))
+		if e.Period.Start.IsZero() {
+			add("experience %d", i, ErrStartDateRequired)
+		}
+		if e.Period.endsBeforeStart() {
+			add("experience %d", i, ErrEndBeforeStart)
 		}
 	}
 	for i, ed := range r.Education {
 		if isBlank(ed.Institution) {
-			errs = append(errs, fmt.Errorf("education %d: %w", i, ErrInstitutionRequired))
+			add("education %d", i, ErrInstitutionRequired)
 		}
 		if isBlank(ed.Degree) {
-			errs = append(errs, fmt.Errorf("education %d: %w", i, ErrDegreeRequired))
+			add("education %d", i, ErrDegreeRequired)
+		}
+		if ed.Period.endsBeforeStart() {
+			add("education %d", i, ErrEndBeforeStart)
+		}
+	}
+	for i, c := range r.Certifications {
+		if isBlank(c.Name) {
+			add("certification %d", i, ErrCertificationNameRequired)
 		}
 	}
 
 	return errors.Join(errs...) // nil when errs is empty
 }
 
-// clone returns a deep copy: new backing arrays for every slice and a new
-// value for every pointer, so the copy shares no memory with r.
+// clone returns a deep copy: every slice gets a new backing array, so the
+// copy shares no memory with r. (There are no pointers to copy: optional
+// dates use the YearMonth zero value instead of nil.)
 func (r Resume) clone() Resume {
 	c := r
-	c.Experiences = make([]Experience, len(r.Experiences))
-	for i, e := range r.Experiences {
-		e.Highlights = slices.Clone(e.Highlights)
-		if e.Period.End != nil {
-			end := *e.Period.End
-			e.Period.End = &end
-		}
-		c.Experiences[i] = e
+	c.Contact.Links = slices.Clone(r.Contact.Links)
+	c.Skills = slices.Clone(r.Skills)
+	c.Experiences = slices.Clone(r.Experiences)
+	for i := range c.Experiences {
+		c.Experiences[i].Highlights = slices.Clone(r.Experiences[i].Highlights)
 	}
-	c.Education = slices.Clone(r.Education) // Education has no slices or pointers inside
+	c.Education = slices.Clone(r.Education)
+	c.Certifications = slices.Clone(r.Certifications)
+	c.Languages = slices.Clone(r.Languages)
 	return c
 }
 

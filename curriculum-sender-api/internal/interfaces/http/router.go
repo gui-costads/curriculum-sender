@@ -6,14 +6,20 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/application"
 )
 
 // NewRouter builds the API's routes. Since Go 1.22, http.ServeMux understands
 // method + path patterns ("GET /health"), so no third-party router is needed;
 // a request with another method gets 405 Method Not Allowed automatically.
-func NewRouter() http.Handler {
+func NewRouter(resumes *application.ResumeService) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handleHealth)
+
+	rh := resumeHandlers{svc: resumes}
+	mux.HandleFunc("PUT /api/resume", rh.put)
+	mux.HandleFunc("GET /api/resume", rh.get)
 	return mux
 }
 

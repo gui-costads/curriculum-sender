@@ -39,6 +39,19 @@ func TestParseYearMonth_Invalid(t *testing.T) {
 	}
 }
 
+func TestYearMonth_IsZero(t *testing.T) {
+	if !(YearMonth{}).IsZero() {
+		t.Error("zero value IsZero() = false, want true")
+	}
+	ym, _ := ParseYearMonth("2024-03")
+	if ym.IsZero() {
+		t.Error("parsed value IsZero() = true, want false")
+	}
+	if got := (YearMonth{}).String(); got != "" {
+		t.Errorf("zero value String() = %q, want empty", got)
+	}
+}
+
 func TestYearMonth_Before(t *testing.T) {
 	tests := []struct {
 		a, b string

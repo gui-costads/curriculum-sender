@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -13,8 +14,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/application"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/postgres"
 	// Our package is also named "http"; the alias avoids clashing with net/http.
 	api "github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/interfaces/http"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/migrations"
 )
 
 func main() {
@@ -26,17 +32,37 @@ func main() {
 
 func run() error {
 	port := envOr("HTTP_PORT", "8080")
-
-	srv := &http.Server{
-		Addr:    ":" + port,
-		Handler: api.NewRouter(),
-		// Without a header timeout a slow client could hold a connection forever.
-		ReadHeaderTimeout: 5 * time.Second,
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		return errors.New("DATABASE_URL is not set (see .env.example)")
 	}
 
 	// ctx is cancelled when the process receives Ctrl+C (SIGINT) or SIGTERM.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	// A pool keeps a few connections open and shares them between requests.
+	db, err := pgxpool.New(ctx, dbURL)
+	if err != nil {
+		return fmt.Errorf("invalid DATABASE_URL: %w", err)
+	}
+	defer db.Close()
+	if err := db.Ping(ctx); err != nil {
+		return fmt.Errorf("connecting to Postgres: %w", err)
+	}
+	if err := postgres.Migrate(ctx, db, migrations.FS); err != nil {
+		return err
+	}
+
+	// Wiring: concrete adapter -> use case -> HTTP. Only main knows all three.
+	resumes := application.NewResumeService(postgres.NewResumeRepository(db), time.Now)
+
+	srv := &http.Server{
+		Addr:    ":" + port,
+		Handler: api.NewRouter(resumes),
+		// Without a header timeout a slow client could hold a connection forever.
+		ReadHeaderTimeout: 5 * time.Second,
+	}
 
 	// ListenAndServe blocks, so it runs in its own goroutine and reports
 	// back through a channel.

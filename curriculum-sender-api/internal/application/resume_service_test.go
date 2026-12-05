@@ -1,0 +1,104 @@
+package application
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/memory"
+)
+
+var fixedNow = time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+
+func newService() (*ResumeService, *memory.ResumeRepository) {
+	repo := memory.NewResumeRepository()
+	// The clock is injected so tests are deterministic.
+	return NewResumeService(repo, func() time.Time { return fixedNow }), repo
+}
+
+func sampleResume(name string) resume.Resume {
+	return resume.Resume{
+		Name:      name,
+		Education: []resume.Education{{Institution: "University of London", Degree: "BSc"}},
+	}
+}
+
+func TestSaveResume_FirstSaveCreatesVersionOne(t *testing.T) {
+	svc, _ := newService()
+
+	v, err := svc.SaveResume(context.Background(), sampleResume("Ada"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if v.Number() != 1 {
+		t.Errorf("Number() = %d, want 1", v.Number())
+	}
+	if !v.CreatedAt().Equal(fixedNow) {
+		t.Errorf("CreatedAt() = %v, want %v", v.CreatedAt(), fixedNow)
+	}
+}
+
+func TestSaveResume_NextSaveCreatesNextVersion(t *testing.T) {
+	svc, _ := newService()
+	ctx := context.Background()
+	_, _ = svc.SaveResume(ctx, sampleResume("Ada"))
+
+	v, err := svc.SaveResume(ctx, sampleResume("Ada King"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if v.Number() != 2 {
+		t.Errorf("Number() = %d, want 2", v.Number())
+	}
+}
+
+func TestSaveResume_InvalidResumeIsNotSaved(t *testing.T) {
+	svc, _ := newService()
+	ctx := context.Background()
+
+	_, err := svc.SaveResume(ctx, resume.Resume{}) // no name, no experience/education
+	if !errors.Is(err, resume.ErrNameRequired) {
+		t.Fatalf("error = %v, want ErrNameRequired", err)
+	}
+	if _, err := svc.GetResume(ctx); !errors.Is(err, resume.ErrNotFound) {
+		t.Errorf("GetResume after invalid save: error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestGetResume_ReturnsLatestVersion(t *testing.T) {
+	svc, _ := newService()
+	ctx := context.Background()
+	_, _ = svc.SaveResume(ctx, sampleResume("Ada"))
+	_, _ = svc.SaveResume(ctx, sampleResume("Ada King"))
+
+	v, err := svc.GetResume(ctx)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if v.Number() != 2 || v.Content().Name != "Ada King" {
+		t.Errorf("got version %d %q, want 2 \"Ada King\"", v.Number(), v.Content().Name)
+	}
+}
+
+func TestGetResume_NothingSavedYet(t *testing.T) {
+	svc, _ := newService()
+
+	if _, err := svc.GetResume(context.Background()); !errors.Is(err, resume.ErrNotFound) {
+		t.Errorf("error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestMemoryRepository_RejectsDuplicateVersionNumber(t *testing.T) {
+	_, repo := newService()
+	ctx := context.Background()
+	v1, _ := resume.FirstVersion(sampleResume("Ada"), fixedNow)
+
+	if err := repo.Save(ctx, v1); err != nil {
+		t.Fatalf("first save: %v", err)
+	}
+	if err := repo.Save(ctx, v1); !errors.Is(err, resume.ErrVersionConflict) {
+		t.Errorf("second save of version 1: error = %v, want ErrVersionConflict", err)
+	}
+}

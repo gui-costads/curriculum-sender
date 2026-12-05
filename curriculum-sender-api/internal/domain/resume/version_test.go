@@ -2,6 +2,7 @@ package resume
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -69,41 +70,37 @@ func TestVersion_IsImmutable(t *testing.T) {
 		input := validResume(t)
 		v, _ := FirstVersion(input, jan1)
 
-		input.Experiences[0].Company = "Changed"
-		input.Experiences[0].Highlights[0] = "Changed"
-		end := mustYM(t, "2030-01")
-		*input.Experiences[0].Period.End = end
+		mutateEverySlice(&input)
 
-		assertOriginalExperience(t, v)
+		assertContentUnchanged(t, v)
 	})
 
 	t.Run("changing the returned content", func(t *testing.T) {
 		v, _ := FirstVersion(validResume(t), jan1)
 
 		got := v.Content()
-		got.Experiences[0].Company = "Changed"
-		got.Experiences[0].Highlights[0] = "Changed"
-		got.Education[0].Degree = "Changed"
-		*got.Experiences[0].Period.End = mustYM(t, "2030-01")
+		mutateEverySlice(&got)
 
-		assertOriginalExperience(t, v)
-		if v.Content().Education[0].Degree != "BSc Computer Science" {
-			t.Errorf("education changed through Content()")
-		}
+		assertContentUnchanged(t, v)
 	})
 }
 
-func assertOriginalExperience(t *testing.T, v Version) {
+// mutateEverySlice writes into every slice element of r, so any slice shared
+// with a Version would show the change.
+func mutateEverySlice(r *Resume) {
+	r.Contact.Links[0].URL = "Changed"
+	r.Skills[0] = "Changed"
+	r.Experiences[0].Company = "Changed"
+	r.Experiences[0].Highlights[0] = "Changed"
+	r.Education[0].Degree = "Changed"
+	r.Certifications[0].Name = "Changed"
+	r.Languages[0].Level = "Changed"
+}
+
+func assertContentUnchanged(t *testing.T, v Version) {
 	t.Helper()
-	e := v.Content().Experiences[0]
-	if e.Company != "Analytical Engines Ltd" {
-		t.Errorf("Company = %q, want original", e.Company)
-	}
-	if e.Highlights[0] != "Built the payment API in Go" {
-		t.Errorf("Highlight = %q, want original", e.Highlights[0])
-	}
-	if e.Period.End.String() != "2024-06" {
-		t.Errorf("End = %s, want 2024-06", e.Period.End)
+	if got, want := v.Content(), validResume(t); !reflect.DeepEqual(got, want) {
+		t.Errorf("Version content changed:\n got  %+v\n want %+v", got, want)
 	}
 }
 

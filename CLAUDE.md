@@ -94,6 +94,11 @@ prompt do LLM **e** é verificado no domínio — nunca confiar só no prompt.
 3. **Números não aparecem do nada:** todo número/percentual/valor no texto de um highlight precisa existir no highlight de origem; em `headline`/`summary`, precisa existir em algum texto da ResumeVersion. ("aumentei vendas" nunca vira "aumentei vendas em 40%".)
 4. **Skills por correspondência exata:** toda skill do ajustado está escrita exatamente igual na ResumeVersion. Sem sinônimos e sem tradução — se a pessoa quer "Go" e "Golang", coloca as duas no base.
 5. **Tempo de experiência não é calculado:** o LLM não escreve "X anos de experiência" a menos que isso esteja escrito no texto do base (consequência direta da regra 3).
+6. **Identidade e idiomas:** nome e contato são copiados sem alteração; cada idioma do ajustado existe no base com o **mesmo nível** (não dá para "subir" de Fluent para Native).
+
+Implementado em `internal/domain/tailoring` (`DetectFabrication`): cada violação casa com `tailoring.ErrFabrication` e com o seu tipo (`ErrStructureChanged`, `ErrFactChanged`, `ErrHighlightWithoutSource`, `ErrNumberNotInSource`, `ErrSkillNotInResume`), e a mensagem aponta o campo exato (`experiences[0].highlights[1]: ...`) para servir de feedback ao LLM na nova tentativa.
+
+Limitações conhecidas da regra 3: números escritos por extenso ("dez") não são detectados; `1.200` e `1,200` são tratados como o mesmo número (pt-BR × inglês); anos que só aparecem nas datas não contam como texto (o LLM não pode escrever "desde 2019" se 2019 não estiver escrito em algum texto do base).
 
 **Quando há Fabrication:** o caso de uso tenta **uma única vez de novo**, enviando ao LLM a lista de violações. Se falhar de novo, a API responde erro (`422`) com as violações e nada é salvo.
 

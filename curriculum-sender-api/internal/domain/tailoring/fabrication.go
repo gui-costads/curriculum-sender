@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/domainerr"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume"
 )
 
@@ -23,12 +24,7 @@ var (
 	ErrSkillNotInResume       = fabrication("skill not in the resume")
 )
 
-type fabricationError struct{ msg string }
-
-func (e *fabricationError) Error() string        { return e.msg }
-func (e *fabricationError) Is(target error) bool { return target == ErrFabrication }
-
-func fabrication(msg string) error { return &fabricationError{msg: msg} }
+func fabrication(msg string) error { return domainerr.New(ErrFabrication, msg) }
 
 // DetectFabrication compares a tailored Content with the resume it was made
 // from and returns every violation found (joined), or nil when the Content

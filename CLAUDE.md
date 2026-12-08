@@ -107,6 +107,9 @@ O que não dá para verificar mecanicamente (o sentido de uma frase reescrita) �
 ### Outras regras de domínio
 - Uma URL de vaga precisa ser `http`/`https` válida.
 - O texto da vaga vem da leitura automática do link **ou** é colado pelo usuário. Se a leitura falhar (bloqueio, login, página vazia), a API responde com um erro explícito dizendo que não conseguiu ler a vaga, e o usuário reenvia com o texto colado. Nunca gerar currículo sem texto de vaga.
+  - **"Não consegui ler"** (`job.ErrUnreadable`, com o motivo): resposta ≠ 200, conteúdo que não é `text/html`, texto extraído com < 300 caracteres (página montada por JavaScript ou tela de login), > 15 s ou > 2 MiB. Implementado em `infrastructure/fetcher` com `golang.org/x/net/html` (descarta `script`, `style`, `nav`, `header`, `footer`...).
+- **Mesmo link, mesma vaga:** o link é normalizado (`job.ParseURL`): host em minúsculas, sem `#fragmento`, sem parâmetros `utm_*`, demais parâmetros em ordem estável (podem ser o ID da vaga).
+- **JobPosting guarda só a identidade** (link, título, empresa). Cada TailoredResume guarda o **retrato do JobDescription** usado para gerá-lo — tudo imutável, nada é atualizado quando a vaga é reenviada.
 - **Versões do Resume:** cada vez que o base é salvo nasce uma nova ResumeVersion imutável; a mais recente é a ativa. Versões antigas nunca são alteradas nem apagadas.
 - Um TailoredResume sempre referencia a JobPosting e a ResumeVersion usadas, e é imutável depois de criado.
 - **Mesma vaga de novo:** enviar uma URL já existente reaproveita a JobPosting e gera um novo TailoredResume para ela. Uma vaga tem 1..N currículos ajustados; o mais recente é o atual.
@@ -167,7 +170,8 @@ O domínio não depende de ninguém. Só o `cmd/api` conhece as implementações
 - **Go 1.26**, roteamento com `net/http` padrão (`http.ServeMux` com padrões `METHOD /path/{id}`).
 - **Postgres:** driver `github.com/jackc/pgx/v5` (pool `pgxpool`); SQL escrito à mão nos repositórios, sempre com parâmetros `$1`; timestamps `timestamptz` em UTC. IDs: o número sequencial quando a entidade é única por instalação (ResumeVersion); `uuid` quando houver várias (JobPosting, TailoredResume).
 - **Formato JSON do currículo:** definido **uma vez** em `internal/domain/resume/resumejson` e usado pela API, pelo `jsonb` e (depois) pelo LLM. As structs do domínio não têm tags `json`.
-- **Erros de regra de negócio** do currículo também casam com `resume.ErrInvalid` (via `ruleViolation`); a camada HTTP usa isso para responder `422` sem listar cada regra.
+- **Erros de regra de negócio** casam com um "pai" do seu domínio (`resume.ErrInvalid`, `job.ErrInvalid`, `tailoring.ErrFabrication`), criados com `domainerr.New(pai, msg)`; a camada HTTP usa o pai para escolher o status sem listar cada regra.
+- **Testes de infraestrutura:** funções puras de um adapter (ex.: `extractText` do HTML) têm teste unitário comum; o que faz I/O (Postgres, HTTP com `httptest.NewServer`, LLM) fica atrás da tag `integration`.
 - **Ambiente local:** PostgreSQL instalado nativamente na máquina (sem Docker); DBeaver para inspecionar o banco. Testes de integração usam um banco separado (`curriculum_sender_test`).
 - **Migrations:** arquivos `NNNN_descricao.sql` em `curriculum-sender-api/migrations/`, embutidos no binário com `embed` e aplicados automaticamente na subida da API por um executor próprio (`postgres.Migrate`, tabela `schema_migrations`). Só "up": nunca editar um arquivo já commitado — criar um novo. (Sem `golang-migrate`: evitamos dezenas de dependências para algo que cabe em ~40 linhas.)
 - **Config:** apenas variáveis de ambiente (`DATABASE_URL`, `DATABASE_URL_TEST`, `HTTP_PORT`; depois `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`). Modelo em `curriculum-sender-api/.env.example`; o `.env` real é ignorado pelo git. Nunca commitar segredos.

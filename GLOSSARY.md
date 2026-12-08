@@ -22,11 +22,11 @@ Um currículo ainda não confirmado pelo **Owner**, produzido pela importação 
 _Avoid_: Imported resume, pré-currículo
 
 **JobPosting**:
-Uma vaga enviada pelo **Owner**, identificada pelo seu link e descrita por uma **JobDescription**.
+Uma vaga enviada pelo **Owner**, identificada pelo seu link normalizado, com título e empresa; dois links para o mesmo anúncio são a mesma **JobPosting**.
 _Avoid_: Job, vacancy, oportunidade
 
 **JobDescription**:
-O texto da **JobPosting**, obtido lendo o link automaticamente ou colado pelo **Owner** quando a leitura falha.
+O texto de uma **JobPosting**, obtido lendo o link automaticamente ou colado pelo **Owner** quando a leitura falha; cada **TailoredResume** guarda a **JobDescription** que usou.
 _Avoid_: Scraped content, job text
 
 **TailoredResume**:

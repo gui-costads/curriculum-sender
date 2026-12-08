@@ -77,18 +77,25 @@ type languageJSON struct {
 // Unmarshal parses a resume document. It checks the format only (JSON shape
 // and date syntax); business rules are checked by resume.Resume.Validate.
 func Unmarshal(data []byte) (resume.Resume, error) {
+	var doc resumeJSON
+	if err := decodeStrict(data, &doc); err != nil {
+		return resume.Resume{}, err
+	}
+	return doc.toDomain()
+}
+
+// decodeStrict decodes exactly one JSON document into v, rejecting unknown
+// fields and trailing data.
+func decodeStrict(data []byte, v any) error {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields() // a typo like "nmae" must fail, not be silently dropped
-
-	var doc resumeJSON
-	if err := dec.Decode(&doc); err != nil {
-		return resume.Resume{}, fmt.Errorf("%w: %v", ErrInvalidJSON, err)
+	if err := dec.Decode(v); err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidJSON, err)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return resume.Resume{}, fmt.Errorf("%w: unexpected data after the document", ErrInvalidJSON)
+		return fmt.Errorf("%w: unexpected data after the document", ErrInvalidJSON)
 	}
-
-	return doc.toDomain()
+	return nil
 }
 
 func (d resumeJSON) toDomain() (resume.Resume, error) {
@@ -161,7 +168,11 @@ func (d resumeJSON) toDomain() (resume.Resume, error) {
 // Marshal renders a resume in the schema. Lists are always [] (never null)
 // and a current job has "endDate": null.
 func Marshal(r resume.Resume) ([]byte, error) {
-	doc := resumeJSON{
+	return json.Marshal(toJSON(r))
+}
+
+func toJSON(r resume.Resume) resumeJSON {
+	return resumeJSON{
 		Name:     r.Name,
 		Headline: r.Headline,
 		Summary:  r.Summary,
@@ -199,7 +210,6 @@ func Marshal(r resume.Resume) ([]byte, error) {
 		})),
 		Languages: orEmpty(mapSlice(r.Languages, func(l resume.Language) languageJSON { return languageJSON(l) })),
 	}
-	return json.Marshal(doc)
 }
 
 // Canonical form of lists:

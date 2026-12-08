@@ -3,7 +3,6 @@
 package job
 
 import (
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/url"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/domainerr"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/ident"
 )
 
 // ErrInvalid matches every invalid input for a job (adapters map it to 422).
@@ -74,15 +74,8 @@ func (d Description) String() string { return d.text }
 // ID identifies a JobPosting (a random UUID: there can be many postings).
 type ID string
 
-// NewID returns a random UUID version 4 (RFC 9562), using only the standard
-// library: 16 random bytes with the version and variant bits set.
-func NewID() ID {
-	var b [16]byte
-	_, _ = rand.Read(b[:])  // crypto/rand.Read never returns an error (Go ≥ 1.24)
-	b[6] = b[6]&0x0f | 0x40 // version 4
-	b[8] = b[8]&0x3f | 0x80 // variant RFC 9562
-	return ID(fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]))
-}
+// NewID returns a random UUID version 4.
+func NewID() ID { return ID(ident.NewUUID()) }
 
 // Posting is a JobPosting: the identity of a job the Owner sent. Its text is
 // not stored here — each TailoredResume keeps the JobDescription it used.

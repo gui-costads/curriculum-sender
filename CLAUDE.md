@@ -25,7 +25,7 @@ TDD e de tomada de decisões técnicas. Por isso, ao trabalhar aqui:
 - **Frontend (fase futura):** Angular — pasta `curriculum-sender-front/` (vazia até a API estar pronta)
 - **Monorepo:** um único repositório git com API, front e a documentação compartilhada (CLAUDE.md, GLOSSARY.md, docs/adr/)
 - **Banco:** PostgreSQL
-- **LLM:** apenas Claude (Anthropic) via SDK oficial `github.com/anthropics/anthropic-sdk-go`, sempre atrás de uma interface (port). Cada instalação usa a própria `ANTHROPIC_API_KEY`. Outro provedor só entra se pedido — seria um novo adapter, sem mexer no domínio.
+- **LLM:** apenas Claude (Anthropic) via SDK oficial `github.com/anthropics/anthropic-sdk-go/v2`, sempre atrás de uma interface (port). Cada instalação usa a própria `ANTHROPIC_API_KEY`. Outro provedor só entra se pedido — seria um novo adapter, sem mexer no domínio.
 
 ## Princípios obrigatórios
 
@@ -33,7 +33,7 @@ TDD e de tomada de decisões técnicas. Por isso, ao trabalhar aqui:
 - Todo código de produção nasce de um teste que falhou primeiro: **Red → Green → Refactor**.
 - Não escrever código de produção sem um teste que o exija. Ao implementar uma feature, mostre/escreva o teste antes da implementação.
 - Testes de domínio e de aplicação são unitários, rápidos e sem I/O (usar fakes das interfaces).
-- Testes de infraestrutura (Postgres, HTTP fetch, LLM) são de integração e ficam atrás da build tag `integration`.
+- Testes de infraestrutura (Postgres, HTTP fetch, LLM com servidor falso) são de integração e ficam atrás da build tag `integration`. O teste que chama a **API real do Claude** custa tokens e fica atrás da tag própria `llm` — só roda quando pedido.
 - Preferir testes table-driven e o pacote padrão `testing`. Sem frameworks de mock: fakes escritos à mão no pacote de teste.
 
 ### DDD
@@ -104,6 +104,17 @@ Limitações conhecidas da regra 3: números escritos por extenso ("dez") não s
 
 O que não dá para verificar mecanicamente (o sentido de uma frase reescrita) é responsabilidade do prompt e da revisão do Owner.
 
+**Onde cada regra mora:**
+- `tailoring.NewTailoredResume` é o único jeito de criar um TailoredResume e roda `DetectFabrication` — não existe TailoredResume com Fabrication.
+- A "única nova tentativa" é regra do caso de uso (`application.TailoringService`), não do adapter. Falha sem conteúdo verificável (recusa, resposta cortada, JSON inválido) é `tailoring.ErrTailorFailed` e **não** gera nova tentativa; erros de rede, 429 e 5xx são retentados pelo próprio SDK.
+- **Tradução (regra 1):** o LLM informa `jobLanguage` e `resumeLanguage` (ISO 639-1); só quando os dois são conhecidos e diferentes o cargo/curso pode ser traduzido. Idioma desconhecido = mesma língua (regra estrita). Risco aceito: o LLM errar o idioma — a revisão do Owner cobre.
+
+### Adapter do Claude (`infrastructure/llm`)
+- **Saída estruturada** (`output_config.format` com JSON Schema em `prompt.go`): a API garante o formato. Não usamos `tool_choice` forçado — o Claude Opus 5.5 recusa (400).
+- O pedido vai com o currículo no schema do `resumejson` (os índices dos highlights são os que `source` referencia), a vaga e, na nova tentativa, as violações.
+- Modelo `claude-opus-5-5` por padrão (`ANTHROPIC_MODEL` troca), esforço `high` fixo (rewrite com regras rígidas pede mais raciocínio que o padrão `medium`), e **fallback do servidor** ligado (`fallbacks: "default"`): se um classificador de segurança recusar, outro modelo responde na mesma chamada — e passa pela mesma verificação.
+- `prompt.go` é puro (prompt, schema, parse) e tem teste unitário; `tailor.go` só faz a chamada e é testado com `httptest` (tag `integration`).
+
 ### Outras regras de domínio
 - Uma URL de vaga precisa ser `http`/`https` válida.
 - O texto da vaga vem da leitura automática do link **ou** é colado pelo usuário. Se a leitura falhar (bloqueio, login, página vazia), a API responde com um erro explícito dizendo que não conseguiu ler a vaga, e o usuário reenvia com o texto colado. Nunca gerar currículo sem texto de vaga.
@@ -169,12 +180,13 @@ O domínio não depende de ninguém. Só o `cmd/api` conhece as implementações
 
 - **Go 1.26**, roteamento com `net/http` padrão (`http.ServeMux` com padrões `METHOD /path/{id}`).
 - **Postgres:** driver `github.com/jackc/pgx/v5` (pool `pgxpool`); SQL escrito à mão nos repositórios, sempre com parâmetros `$1`; timestamps `timestamptz` em UTC. IDs: o número sequencial quando a entidade é única por instalação (ResumeVersion); `uuid` quando houver várias (JobPosting, TailoredResume).
-- **Formato JSON do currículo:** definido **uma vez** em `internal/domain/resume/resumejson` e usado pela API, pelo `jsonb` e (depois) pelo LLM. As structs do domínio não têm tags `json`.
+- **Formato JSON do currículo:** definido **uma vez** em `internal/domain/resume/resumejson` (base: `Marshal`/`Unmarshal`; ajustado: `MarshalTailored`/`UnmarshalTailored`, que reaproveitam o base e só mudam o highlight) e usado pela API, pelo `jsonb` e pelo LLM. As structs do domínio não têm tags `json`.
+- **IDs `uuid`:** gerados por `internal/domain/ident` (stdlib, sem dependência).
 - **Erros de regra de negócio** casam com um "pai" do seu domínio (`resume.ErrInvalid`, `job.ErrInvalid`, `tailoring.ErrFabrication`), criados com `domainerr.New(pai, msg)`; a camada HTTP usa o pai para escolher o status sem listar cada regra.
 - **Testes de infraestrutura:** funções puras de um adapter (ex.: `extractText` do HTML) têm teste unitário comum; o que faz I/O (Postgres, HTTP com `httptest.NewServer`, LLM) fica atrás da tag `integration`.
 - **Ambiente local:** PostgreSQL instalado nativamente na máquina (sem Docker); DBeaver para inspecionar o banco. Testes de integração usam um banco separado (`curriculum_sender_test`).
 - **Migrations:** arquivos `NNNN_descricao.sql` em `curriculum-sender-api/migrations/`, embutidos no binário com `embed` e aplicados automaticamente na subida da API por um executor próprio (`postgres.Migrate`, tabela `schema_migrations`). Só "up": nunca editar um arquivo já commitado — criar um novo. (Sem `golang-migrate`: evitamos dezenas de dependências para algo que cabe em ~40 linhas.)
-- **Config:** apenas variáveis de ambiente (`DATABASE_URL`, `DATABASE_URL_TEST`, `HTTP_PORT`; depois `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`). Modelo em `curriculum-sender-api/.env.example`; o `.env` real é ignorado pelo git. Nunca commitar segredos.
+- **Config:** apenas variáveis de ambiente (`DATABASE_URL`, `DATABASE_URL_TEST`, `HTTP_PORT`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`). Sem `ANTHROPIC_API_KEY`, o SDK também aceita o login feito com `ant auth login`. Modelo em `curriculum-sender-api/.env.example`; o `.env` real é ignorado pelo git. Nunca commitar segredos.
 - **Erros:** erros de domínio como valores sentinela/tipados (`ErrInvalidURL`, `ErrResumeNotFound`...), envoltos com `fmt.Errorf("...: %w", err)`. O mapeamento erro → status HTTP acontece só na camada `interfaces/http`.
 - **Context:** todo método que faz I/O recebe `ctx context.Context` como primeiro parâmetro.
 - **Logs:** `log/slog` estruturado.
@@ -218,7 +230,13 @@ wsl --cd C:\Users\guilherme\Desktop\projetos\curriculum-sender\curriculum-sender
 ```
 
 O `scripts/test.sh` lê o `DATABASE_URL_TEST` do `.env` sozinho. **Não monte o comando com aspas aninhadas no Windows PowerShell 5.1**: ele remove aspas internas ao chamar programas externos (ex.: `tr -d "\r"` chega ao `sh` como `tr -d \r`, que apaga as letras "r" da URL).
-Para o Claude: no Bash deste projeto, rode `wsl.exe --cd "C:/Users/guilherme/Desktop/projetos/curriculum-sender/curriculum-sender-api" sh scripts/test.sh [integration]`.
+O teste contra a **API real do Claude** (custa tokens, poucos centavos por execução) lê `ANTHROPIC_API_KEY`/`ANTHROPIC_MODEL` do `.env` — ou usa o login do `ant auth login`:
+
+```powershell
+wsl --cd C:\Users\guilherme\Desktop\projetos\curriculum-sender\curriculum-sender-api sh scripts/test.sh llm
+```
+
+Para o Claude: no Bash deste projeto, rode `wsl.exe --cd "C:/Users/guilherme/Desktop/projetos/curriculum-sender/curriculum-sender-api" sh scripts/test.sh [integration]`. O modo `llm` só com o OK do usuário (gasta dinheiro dele).
 
 Antes de considerar uma tarefa concluída: `gofmt`, `go vet` e `go test ./...` passando.
 

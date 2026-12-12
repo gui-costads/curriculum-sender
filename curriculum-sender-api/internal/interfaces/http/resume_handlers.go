@@ -3,6 +3,7 @@ package http
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/application"
@@ -61,4 +62,23 @@ func writeVersion(w http.ResponseWriter, v resume.Version) {
 		CreatedAt: v.CreatedAt(),
 		Resume:    doc,
 	})
+}
+
+// getVersion serves GET /api/resume/versions/{number}: the version a
+// TailoredResume was made from, which may no longer be the active one.
+func (h resumeHandlers) getVersion(w http.ResponseWriter, r *http.Request) {
+	raw := r.PathValue("number")
+	number, err := strconv.Atoi(raw)
+	if err != nil || strconv.Itoa(number) != raw {
+		// Not a number, too big, or not written the one canonical way ("01",
+		// "+1"): one URL per version; anything else does not exist.
+		writeDomainError(w, resume.ErrVersionNotFound)
+		return
+	}
+	v, err := h.svc.GetResumeVersion(r.Context(), number)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeVersion(w, v)
 }

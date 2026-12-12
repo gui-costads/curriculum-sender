@@ -177,3 +177,26 @@ func containsSubstring(list []string, sub string) bool {
 	}
 	return false
 }
+
+func TestGetResumeVersion(t *testing.T) {
+	h := newTestRouter()
+	do(t, h, http.MethodPut, "/api/resume", validResumeBody)
+	do(t, h, http.MethodPut, "/api/resume", validResumeBody)
+
+	rec := do(t, h, http.MethodGet, "/api/resume/versions/1", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body)
+	}
+	if got := decode[versionBody](t, rec); got.Version != 1 || len(got.Resume) == 0 {
+		t.Errorf("body = %+v, want version 1 with its resume", got)
+	}
+
+	// Anything that is not an existing version is simply "not found";
+	// malformed numbers never reach the database.
+	for _, n := range []string{"3", "0", "-1", "+1", "01", "abc", "1.5", "99999999999999999999"} {
+		rec := do(t, h, http.MethodGet, "/api/resume/versions/"+n, "")
+		if rec.Code != http.StatusNotFound || decode[errorBody](t, rec).Error != "resume version not found" {
+			t.Errorf("version %q: status = %d, body %s; want 404 \"resume version not found\"", n, rec.Code, rec.Body)
+		}
+	}
+}

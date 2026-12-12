@@ -166,7 +166,7 @@ O domínio não depende de ninguém. Só o `cmd/api` conhece as implementações
 
 ### Casos de uso iniciais
 1. `SaveResume` — valida o currículo e cria uma nova ResumeVersion.
-2. `GetResume` — retorna a ResumeVersion ativa.
+2. `GetResume` — retorna a ResumeVersion ativa; `GetResumeVersion(n)` retorna uma versão específica.
 3. `ImportResume(files)` — converte 1..N arquivos PDF/DOCX num ResumeDraft (não persiste nada).
 4. `TailorResumeForJob(url, description?)` — obtém a JobDescription (texto colado ou JobFetcher), cria/reaproveita a JobPosting, carrega a ResumeVersion ativa, gera o ajuste (ResumeTailor), verifica Fabrication (com 1 nova tentativa) e salva o TailoredResume.
 5. `ListJobPostings` / `GetJobPosting(id)` — histórico de vagas com seus currículos ajustados.
@@ -176,6 +176,7 @@ O domínio não depende de ninguém. Só o `cmd/api` conhece as implementações
 |---|---|---|
 | `PUT` | `/api/resume` | Salva o currículo base |
 | `GET` | `/api/resume` | Retorna o currículo base |
+| `GET` | `/api/resume/versions/{number}` | Uma ResumeVersion específica (ativa ou antiga) — a usada por um TailoredResume, para comparar. `404` `"resume version not found"` se não existir ou se o número não estiver na forma canônica (`01`, `+1`) |
 | `POST` | `/api/resume/import` | `multipart/form-data`, campo `files` com 1..5 PDF/DOCX → `200` com `{ resume, problems: [...] }` (ResumeDraft; **não salva**). Erros: `415` tipo não aceito, `422` arquivos inválidos/ilegíveis, `413` upload > 51 MiB, `502` Claude não converteu |
 | `POST` | `/api/jobs` | `{ "url": "...", "description": "opcional, texto colado" }` → `201` com `{ jobPosting, tailoredResume }` e `Location: /api/jobs/{id}`. Síncrono: espera o Claude |
 | `GET` | `/api/jobs` | `{ "jobPostings": [...] }`, mais recente primeiro |

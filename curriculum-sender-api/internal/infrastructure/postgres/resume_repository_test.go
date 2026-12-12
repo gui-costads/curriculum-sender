@@ -77,3 +77,27 @@ func TestResumeRepository_DuplicateNumberIsConflict(t *testing.T) {
 		t.Errorf("error = %v, want ErrVersionConflict", err)
 	}
 }
+
+func TestResumeRepository_ByNumber(t *testing.T) {
+	repo := NewResumeRepository(newTestDB(t))
+	ctx := context.Background()
+	v1, _ := resume.FirstVersion(sample(t, "Ada"), savedAt)
+	v2, _ := v1.Next(sample(t, "Ada King"), savedAt.Add(time.Hour))
+	for _, v := range []resume.Version{v1, v2} {
+		if err := repo.Save(ctx, v); err != nil {
+			t.Fatalf("saving version %d: %v", v.Number(), err)
+		}
+	}
+
+	got, err := repo.ByNumber(ctx, 1) // an old version, not the active one
+	if err != nil {
+		t.Fatalf("ByNumber: %v", err)
+	}
+	if got.Number() != 1 || !reflect.DeepEqual(got.Content(), v1.Content()) || !got.CreatedAt().Equal(v1.CreatedAt()) {
+		t.Errorf("got version %d %+v", got.Number(), got.Content())
+	}
+
+	if _, err := repo.ByNumber(ctx, 3); !errors.Is(err, resume.ErrVersionNotFound) {
+		t.Errorf("missing version: error = %v, want ErrVersionNotFound", err)
+	}
+}

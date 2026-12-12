@@ -26,20 +26,32 @@ func NewResumeRepository(db *pgxpool.Pool) *ResumeRepository {
 	return &ResumeRepository{db: db}
 }
 
+const selectVersion = `SELECT number, content, created_at FROM resume_versions`
+
 func (r *ResumeRepository) Latest(ctx context.Context) (resume.Version, error) {
+	return r.findOne(ctx, selectVersion+` ORDER BY number DESC LIMIT 1`)
+}
+
+func (r *ResumeRepository) ByNumber(ctx context.Context, number int) (resume.Version, error) {
+	v, err := r.findOne(ctx, selectVersion+` WHERE number = $1`, number)
+	if errors.Is(err, resume.ErrNotFound) {
+		return resume.Version{}, resume.ErrVersionNotFound
+	}
+	return v, err
+}
+
+func (r *ResumeRepository) findOne(ctx context.Context, query string, args ...any) (resume.Version, error) {
 	var (
 		number    int
 		content   []byte
 		createdAt time.Time
 	)
-	err := r.db.QueryRow(ctx,
-		`SELECT number, content, created_at FROM resume_versions ORDER BY number DESC LIMIT 1`,
-	).Scan(&number, &content, &createdAt)
+	err := r.db.QueryRow(ctx, query, args...).Scan(&number, &content, &createdAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return resume.Version{}, resume.ErrNotFound
 	}
 	if err != nil {
-		return resume.Version{}, fmt.Errorf("loading latest resume version: %w", err)
+		return resume.Version{}, fmt.Errorf("loading resume version: %w", err)
 	}
 
 	doc, err := resumejson.Unmarshal(content)

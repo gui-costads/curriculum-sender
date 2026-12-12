@@ -29,6 +29,7 @@ func NewRouter(s Services, cfg Config) http.Handler {
 	rh := resumeHandlers{svc: s.Resumes}
 	mux.HandleFunc("PUT /api/resume", rh.put)
 	mux.HandleFunc("GET /api/resume", rh.get)
+	mux.HandleFunc("GET /api/resume/versions/{number}", rh.getVersion)
 	mux.HandleFunc("POST /api/resume/import", importHandlers{importer: s.Importer}.post)
 
 	jh := jobHandlers{tailor: s.Tailor, reader: s.Jobs}

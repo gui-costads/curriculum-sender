@@ -26,6 +26,8 @@ func writeDomainError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "request body is not a valid resume document", details(err))
 	case errors.Is(err, resume.ErrInvalid): // well-formed request, broken business rule
 		writeError(w, http.StatusUnprocessableEntity, "resume is invalid", details(err))
+	case errors.Is(err, resume.ErrVersionNotFound):
+		writeError(w, http.StatusNotFound, "resume version not found", nil)
 	case errors.Is(err, resume.ErrNotFound):
 		writeError(w, http.StatusNotFound, "no resume saved yet", nil)
 	case errors.Is(err, resume.ErrVersionConflict):

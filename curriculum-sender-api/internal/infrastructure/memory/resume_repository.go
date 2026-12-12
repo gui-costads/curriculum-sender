@@ -41,5 +41,15 @@ func (r *ResumeRepository) Save(_ context.Context, v resume.Version) error {
 	return nil
 }
 
+func (r *ResumeRepository) ByNumber(_ context.Context, number int) (resume.Version, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	v, ok := r.versions[number]
+	if !ok {
+		return resume.Version{}, resume.ErrVersionNotFound
+	}
+	return v, nil
+}
+
 // Compile-time check that the type satisfies the port.
 var _ resume.Repository = (*ResumeRepository)(nil)

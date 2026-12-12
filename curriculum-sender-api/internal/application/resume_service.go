@@ -5,6 +5,7 @@ package application
 import (
 	"context"
 	"errors"
+	"math"
 	"time"
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume"
@@ -52,4 +53,15 @@ func (s *ResumeService) SaveResume(ctx context.Context, content resume.Resume) (
 // GetResume returns the active Version, or resume.ErrNotFound.
 func (s *ResumeService) GetResume(ctx context.Context) (resume.Version, error) {
 	return s.repo.Latest(ctx)
+}
+
+// GetResumeVersion returns one Version, active or old, or
+// resume.ErrVersionNotFound.
+// Numbers that cannot exist are answered here, without a query: versions
+// start at 1 and the column is a 32-bit integer.
+func (s *ResumeService) GetResumeVersion(ctx context.Context, number int) (resume.Version, error) {
+	if number < 1 || number > math.MaxInt32 {
+		return resume.Version{}, resume.ErrVersionNotFound
+	}
+	return s.repo.ByNumber(ctx, number)
 }

@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -115,5 +116,28 @@ func TestMemoryRepository_RejectsDuplicateVersionNumber(t *testing.T) {
 	}
 	if err := repo.Save(ctx, v1); !errors.Is(err, resume.ErrVersionConflict) {
 		t.Errorf("second save of version 1: error = %v, want ErrVersionConflict", err)
+	}
+}
+
+// A TailoredResume points to the version it was made from, which may no
+// longer be the active one: old versions stay readable.
+func TestGetResumeVersion(t *testing.T) {
+	svc, _ := newService()
+	ctx := context.Background()
+	_, _ = svc.SaveResume(ctx, sampleResume("Ada"))
+	_, _ = svc.SaveResume(ctx, sampleResume("Ada King"))
+
+	v, err := svc.GetResumeVersion(ctx, 1)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if v.Number() != 1 || v.Content().Name != "Ada" {
+		t.Errorf("got version %d %q, want 1 \"Ada\"", v.Number(), v.Content().Name)
+	}
+
+	for _, n := range []int{3, 0, -1, math.MaxInt32 + 1} { // the column is a Postgres integer (32 bits)
+		if _, err := svc.GetResumeVersion(ctx, n); !errors.Is(err, resume.ErrVersionNotFound) {
+			t.Errorf("version %d: error = %v, want ErrVersionNotFound", n, err)
+		}
 	}
 }

@@ -31,7 +31,7 @@ func (f *fakeImporter) ImportResume(_ context.Context, files []application.Uploa
 func newImportRouter(importer *fakeImporter) http.Handler {
 	s := testServices()
 	s.Importer = importer
-	return NewRouter(s)
+	return NewRouter(s, testConfig)
 }
 
 // postFiles sends a multipart/form-data request, as a browser form does.

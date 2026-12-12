@@ -25,7 +25,7 @@ func testServices() Services {
 	}
 }
 
-func newTestRouter() http.Handler { return NewRouter(testServices()) }
+func newTestRouter() http.Handler { return NewRouter(testServices(), testConfig) }
 
 const validResumeBody = `{
   "name": "Ada Lovelace",
@@ -48,6 +48,9 @@ type errorBody struct {
 func do(t *testing.T, h http.Handler, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json") // JSON routes refuse undeclared bodies
+	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec

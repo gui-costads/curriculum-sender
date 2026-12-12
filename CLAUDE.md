@@ -197,6 +197,21 @@ O domínio não depende de ninguém. Só o `cmd/api` conhece as implementações
 
 Os handlers dependem de interfaces pequenas declaradas no próprio pacote `http` (`ResumeImporter`, `JobTailorer`, `JobReader`), reunidas em `http.Services`: quem consome define a interface; os serviços de `application` a satisfazem implicitamente.
 
+## Segurança
+
+**Regra de trabalho:** toda decisão (API e front) passa por uma revisão de segurança explícita — ameaça, mitigação, alternativa descartada. Na dúvida, o padrão mais seguro.
+
+Não há login (ADR 0001): quem alcança a API age como o Owner. Por isso a API só pode ser alcançável pelo navegador e pelas ferramentas do próprio Owner:
+
+- **Só esta máquina por padrão:** escuta em `127.0.0.1` (`HTTP_HOST`). Expor (`0.0.0.0`) é escolha consciente e gera um aviso no log.
+- **DNS rebinding:** o cabeçalho `Host` precisa ser `localhost`, `127.0.0.1`, `::1` ou um nome em `HTTP_ALLOWED_HOSTS`; o resto recebe `403`.
+- **CSRF:** `http.CrossOriginProtection` (stdlib) recusa com `403` escrita vinda de outra origem (`Sec-Fetch-Site`, ou `Origin` × `Host`). Segunda trava: rotas JSON exigem `Content-Type: application/json` (`415`), porque `text/plain` e formulários passam sem *preflight*.
+- **Cabeçalhos em toda resposta:** `nosniff`, `X-Frame-Options: DENY`, CSP `default-src 'none'`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` (currículo é dado pessoal). Quando o Go servir o front, a CSP muda para a do front — sem scripts de outros domínios.
+- **SSRF no fetcher:** só conecta em IP público nas portas 80/443. A checagem fica no `Dialer.Control` (o IP real, depois do DNS, e de novo a cada redirecionamento); sem proxy do ambiente. Bloqueia loopback, redes privadas, link-local (metadados de nuvem), CGNAT, multicast e IPv4 embutido em IPv6. Link bloqueado = "não consegui ler" → o Owner cola o texto.
+- **Limites:** corpo JSON ≤ 1 MiB, upload ≤ 51 MiB, `ReadHeaderTimeout` 5 s, `ReadTimeout` 1 min (sem `WriteTimeout`: o `POST /api/jobs` espera o Claude). DOCX com limite por parte descompactada (zip bomb).
+- **Segredos:** só em variáveis de ambiente/`.env` (ignorado pelo git); a `ANTHROPIC_API_KEY` nunca sai do Go. Arquivos importados não são guardados.
+- **Front (quando existir):** `package-lock.json` versionado, `npm ci`, `npm audit` a cada fatia, poucas dependências; `ng serve` só em `localhost`; proibido `innerHTML`/`bypassSecurityTrust*`; links do currículo/vaga só se `http(s)`, com `rel="noopener noreferrer"`.
+
 ## Stack e convenções técnicas
 
 - **Go 1.26**, roteamento com `net/http` padrão (`http.ServeMux` com padrões `METHOD /path/{id}`).
@@ -207,7 +222,7 @@ Os handlers dependem de interfaces pequenas declaradas no próprio pacote `http`
 - **Testes de infraestrutura:** funções puras de um adapter (ex.: `extractText` do HTML) têm teste unitário comum; o que faz I/O (Postgres, HTTP com `httptest.NewServer`, LLM) fica atrás da tag `integration`.
 - **Ambiente local:** PostgreSQL instalado nativamente na máquina (sem Docker); DBeaver para inspecionar o banco. Testes de integração usam um banco separado (`curriculum_sender_test`).
 - **Migrations:** arquivos `NNNN_descricao.sql` em `curriculum-sender-api/migrations/`, embutidos no binário com `embed` e aplicados automaticamente na subida da API por um executor próprio (`postgres.Migrate`, tabela `schema_migrations`). Só "up": nunca editar um arquivo já commitado — criar um novo. (Sem `golang-migrate`: evitamos dezenas de dependências para algo que cabe em ~40 linhas.)
-- **Config:** apenas variáveis de ambiente (`DATABASE_URL`, `DATABASE_URL_TEST`, `HTTP_PORT`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`). Sem `ANTHROPIC_API_KEY`, o SDK também aceita o login feito com `ant auth login`. Modelo em `curriculum-sender-api/.env.example`; o `.env` real é ignorado pelo git. Nunca commitar segredos.
+- **Config:** apenas variáveis de ambiente (`DATABASE_URL`, `DATABASE_URL_TEST`, `HTTP_PORT`, `HTTP_HOST`, `HTTP_ALLOWED_HOSTS`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`). Sem `ANTHROPIC_API_KEY`, o SDK também aceita o login feito com `ant auth login`. Modelo em `curriculum-sender-api/.env.example`; o `.env` real é ignorado pelo git. Nunca commitar segredos.
 - **Erros:** erros de domínio como valores sentinela/tipados (`ErrInvalidURL`, `ErrResumeNotFound`...), envoltos com `fmt.Errorf("...: %w", err)`. O mapeamento erro → status HTTP acontece só na camada `interfaces/http`.
 - **Context:** todo método que faz I/O recebe `ctx context.Context` como primeiro parâmetro.
 - **Logs:** `log/slog` estruturado.

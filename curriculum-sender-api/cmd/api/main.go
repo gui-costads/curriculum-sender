@@ -8,9 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -35,6 +38,13 @@ func main() {
 
 func run() error {
 	port := envOr("HTTP_PORT", "8080")
+	// Only this machine by default: there is no login (ADR 0001), so whoever
+	// reaches the port is treated as the Owner. Exposing it is a choice.
+	host := envOr("HTTP_HOST", "127.0.0.1")
+	addr := net.JoinHostPort(host, port)
+	// Names accepted in the Host header (DNS rebinding protection); add the
+	// server name here if you expose the API on purpose.
+	allowedHosts := append(slices.Clone(api.DefaultAllowedHosts), splitList(os.Getenv("HTTP_ALLOWED_HOSTS"))...)
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
 		return errors.New("DATABASE_URL is not set (see .env.example)")
@@ -75,17 +85,28 @@ func run() error {
 	importer := application.NewImportService(claude, docx.Text)
 
 	srv := &http.Server{
-		Addr:    ":" + port,
-		Handler: api.NewRouter(api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs}),
+		Addr: ":" + port,
+		Handler: api.NewRouter(
+			api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs},
+			api.Config{AllowedHosts: allowedHosts},
+		),
 		// Without a header timeout a slow client could hold a connection forever.
 		ReadHeaderTimeout: 5 * time.Second,
+		// The whole request (headers + body, an upload included) must arrive
+		// within a minute. No WriteTimeout: POST /api/jobs waits for Claude.
+		ReadTimeout: time.Minute,
+		IdleTimeout: 2 * time.Minute,
+	}
+
+	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		slog.Warn("the API is reachable from other machines and has no login: anyone who reaches it acts as the Owner", "host", host)
 	}
 
 	// ListenAndServe blocks, so it runs in its own goroutine and reports
 	// back through a channel.
 	serverErr := make(chan error, 1)
 	go func() {
-		slog.Info("server listening", "addr", "http://localhost:"+port)
+		slog.Info("server listening", "addr", "http://"+addr)
 		serverErr <- srv.ListenAndServe()
 	}()
 
@@ -104,6 +125,17 @@ func run() error {
 		return err
 	}
 	return nil
+}
+
+// splitList reads a comma-separated list, ignoring empty items.
+func splitList(s string) []string {
+	var out []string
+	for _, item := range strings.Split(s, ",") {
+		if item = strings.ToLower(strings.TrimSpace(item)); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
 }
 
 func envOr(key, fallback string) string {

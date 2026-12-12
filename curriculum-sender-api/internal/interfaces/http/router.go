@@ -22,7 +22,7 @@ type Services struct {
 // NewRouter builds the API's routes. Since Go 1.22, http.ServeMux understands
 // method + path patterns ("GET /health"), so no third-party router is needed;
 // a request with another method gets 405 Method Not Allowed automatically.
-func NewRouter(s Services) http.Handler {
+func NewRouter(s Services, cfg Config) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handleHealth)
 
@@ -35,7 +35,7 @@ func NewRouter(s Services) http.Handler {
 	mux.HandleFunc("POST /api/jobs", jh.post)
 	mux.HandleFunc("GET /api/jobs", jh.list)
 	mux.HandleFunc("GET /api/jobs/{id}", jh.get)
-	return mux
+	return secure(mux, cfg)
 }
 
 func handleHealth(w http.ResponseWriter, _ *http.Request) {

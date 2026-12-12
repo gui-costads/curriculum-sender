@@ -41,7 +41,7 @@ func TestFetch_ReadsJobText(t *testing.T) {
 		html200("<html><body><nav>menu</nav><main><p>"+longJobText+"</p></main></body></html>")(w, r)
 	})
 
-	d, err := New().Fetch(context.Background(), u)
+	d, err := local().Fetch(context.Background(), u)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestFetch_FollowsRedirects(t *testing.T) {
 	mux.HandleFunc("/vaga-nova", html200("<p>"+longJobText+"</p>"))
 	u := servePage(t, mux.ServeHTTP)
 
-	if _, err := New().Fetch(context.Background(), u); err != nil {
+	if _, err := local().Fetch(context.Background(), u); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
@@ -87,7 +87,7 @@ func TestFetch_Unreadable(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			u := servePage(t, tt.handler)
-			f := New()
+			f := local()
 			if tt.tweak != nil {
 				tt.tweak(f)
 			}
@@ -100,5 +100,25 @@ func TestFetch_Unreadable(t *testing.T) {
 				t.Errorf("error = %q, want it to mention %q", err, tt.wantText)
 			}
 		})
+	}
+}
+
+// local is the fetcher with the SSRF guard off, so the tests can use
+// httptest servers, which listen on 127.0.0.1. Production code uses New.
+func local() *HTTPFetcher {
+	f := New()
+	f.client = &http.Client{Timeout: defaultTimeout}
+	return f
+}
+
+// The real fetcher refuses internal addresses, even when reached through a
+// redirect from a public page.
+func TestFetch_RefusesInternalAddresses(t *testing.T) {
+	u := servePage(t, html200("<p>"+longJobText+"</p>")) // 127.0.0.1
+
+	_, err := New().Fetch(context.Background(), u)
+
+	if !errors.Is(err, job.ErrUnreadable) || !strings.Contains(err.Error(), "internal") {
+		t.Errorf("err = %v, want ErrUnreadable mentioning the internal address", err)
 	}
 }

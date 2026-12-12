@@ -31,8 +31,9 @@ type HTTPFetcher struct {
 // New returns a fetcher with the default limits.
 func New() *HTTPFetcher {
 	return &HTTPFetcher{
-		// Client.Timeout covers the whole request: connect, redirects and body.
-		client:   &http.Client{Timeout: defaultTimeout},
+		// Client.Timeout covers the whole request: connect, redirects and body;
+		// the guard lets it reach only public web addresses (guard.go).
+		client:   guardedClient(defaultTimeout),
 		maxBytes: defaultMaxBytes,
 		minChars: defaultMinChars,
 	}

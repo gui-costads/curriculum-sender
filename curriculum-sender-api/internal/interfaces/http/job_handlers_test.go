@@ -18,13 +18,14 @@ import (
 // --- fakes of the use cases (the handlers depend on small interfaces) ---
 
 type fakeTailorer struct {
-	out   application.TailorOutput
-	err   error
-	input application.TailorInput
+	out    application.TailorOutput
+	err    error
+	input  application.TailorInput
+	called bool
 }
 
 func (f *fakeTailorer) TailorResumeForJob(_ context.Context, in application.TailorInput) (application.TailorOutput, error) {
-	f.input = in
+	f.input, f.called = in, true
 	return f.out, f.err
 }
 
@@ -45,7 +46,7 @@ func (f *fakeJobReader) GetJobPosting(_ context.Context, id string) (application
 func newJobsRouter(tailorer *fakeTailorer, reader *fakeJobReader) http.Handler {
 	s := testServices()
 	s.Tailor, s.Jobs = tailorer, reader
-	return NewRouter(s)
+	return NewRouter(s, testConfig)
 }
 
 // --- fixtures ---
@@ -242,4 +243,9 @@ func TestGetJob_NotFound(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404; body %s", rec.Code, rec.Body)
 	}
+}
+
+func sampleOutput(t *testing.T) application.TailorOutput {
+	p := samplePosting(t)
+	return application.TailorOutput{Posting: p, Tailored: sampleTailored(t, p)}
 }

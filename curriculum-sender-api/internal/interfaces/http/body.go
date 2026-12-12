@@ -13,9 +13,15 @@ import (
 // so 1 MiB is generous and protects the server from huge uploads.
 const maxBodyBytes = 1 << 20
 
-// readBody reads the request body up to maxBodyBytes. On failure it has
+// readBody reads a JSON request body up to maxBodyBytes. On failure it has
 // already written the error response, and ok is false.
 func readBody(w http.ResponseWriter, r *http.Request) (body []byte, ok bool) {
+	if !isJSON(r) {
+		// text/plain and form bodies can be sent cross-site without a CORS
+		// preflight; demanding application/json is a second lock against CSRF.
+		writeError(w, http.StatusUnsupportedMediaType, `send the body as JSON with "Content-Type: application/json"`, nil)
+		return nil, false
+	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
 	if err != nil {
 		var tooBig *http.MaxBytesError

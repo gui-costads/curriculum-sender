@@ -13,7 +13,6 @@ import (
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/job"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/tailoring"
-	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/memory"
 )
 
 // --- fakes of the use cases (the handlers depend on small interfaces) ---
@@ -44,8 +43,9 @@ func (f *fakeJobReader) GetJobPosting(_ context.Context, id string) (application
 }
 
 func newJobsRouter(tailorer *fakeTailorer, reader *fakeJobReader) http.Handler {
-	resumes := application.NewResumeService(memory.NewResumeRepository(), func() time.Time { return testNow })
-	return NewRouter(resumes, tailorer, reader)
+	s := testServices()
+	s.Tailor, s.Jobs = tailorer, reader
+	return NewRouter(s)
 }
 
 // --- fixtures ---

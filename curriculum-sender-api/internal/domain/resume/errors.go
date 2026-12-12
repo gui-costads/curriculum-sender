@@ -13,3 +13,5 @@ import (
 var ErrInvalid = errors.New("invalid resume")
 
 func ruleViolation(msg string) error { return domainerr.New(ErrInvalid, msg) }
+
+func importViolation(msg string) error { return domainerr.New(ErrInvalidImport, msg) }

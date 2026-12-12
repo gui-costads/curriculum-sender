@@ -131,6 +131,11 @@ O que não dá para verificar mecanicamente (o sentido de uma frase reescrita) �
   - PDF é enviado direto ao Claude (leitura nativa de PDF). DOCX tem o texto extraído em Go com stdlib (`archive/zip` + `encoding/xml`) e o texto vai ao Claude. O Claude devolve o rascunho no schema do currículo.
   - O Owner revisa/corrige o rascunho e só então salva com `PUT /api/resume`, criando a ResumeVersion. Motivo: o base é a referência da verificação de Fabrication — um erro de extração salvo direto viraria "fato".
   - Os arquivos enviados **não são armazenados**; só o JSON revisado é salvo.
+  - **Tipo pelo conteúdo, não pelo nome:** começa com `%PDF-` → PDF; começa com `PK\x03\x04` (zip) → DOCX; o resto é recusado (`415`). Limites: até 5 arquivos, 10 MiB cada.
+  - **DOCX:** `infrastructure/docx.Text` lê `word/document.xml` mais cabeçalhos e rodapés (nome e contato costumam estar no cabeçalho), ignora texto apagado em revisões (`w:delText`) e limita cada parte descompactada (proteção contra *zip bomb*).
+  - **Vários arquivos:** a mesma experiência (mesma empresa e período) vira uma só com todos os highlights distintos; highlights em idiomas diferentes ficam todos. Se a data só tem o ano, o rascunho usa janeiro (início) / dezembro (fim) — o Owner confere na revisão.
+  - **Rascunho incompleto também volta:** a resposta traz `problems` (o resultado de `Validate()`, ex.: "name is required") para o Owner corrigir antes do `PUT`. Só falha de leitura/conversão é erro.
+  - O mesmo `llm.Claude` implementa os dois ports (`tailoring.Tailor` e `resume.Converter`); os schemas de saída são montados em Go a partir de um único `resumeSchema` (`llm/schema.go`).
 - **Fora do escopo por enquanto:** acompanhamento de candidatura (enviado, entrevista, recusado).
 
 ## Arquitetura (backend)
@@ -171,7 +176,7 @@ O domínio não depende de ninguém. Só o `cmd/api` conhece as implementações
 |---|---|---|
 | `PUT` | `/api/resume` | Salva o currículo base |
 | `GET` | `/api/resume` | Retorna o currículo base |
-| `POST` | `/api/resume/import` | `multipart/form-data` com 1..N arquivos PDF/DOCX → devolve um ResumeDraft (não salva) |
+| `POST` | `/api/resume/import` | `multipart/form-data`, campo `files` com 1..5 PDF/DOCX → `200` com `{ resume, problems: [...] }` (ResumeDraft; **não salva**). Erros: `415` tipo não aceito, `422` arquivos inválidos/ilegíveis, `413` upload > 51 MiB, `502` Claude não converteu |
 | `POST` | `/api/jobs` | `{ "url": "...", "description": "opcional, texto colado" }` → `201` com `{ jobPosting, tailoredResume }` e `Location: /api/jobs/{id}`. Síncrono: espera o Claude |
 | `GET` | `/api/jobs` | `{ "jobPostings": [...] }`, mais recente primeiro |
 | `GET` | `/api/jobs/{id}` | `{ jobPosting, tailoredResumes: [...] }`, mais recente primeiro (o primeiro é o atual) |
@@ -190,7 +195,7 @@ O domínio não depende de ninguém. Só o `cmd/api` conhece as implementações
 | Resposta do Claude inutilizável (`tailoring.ErrTailorFailed`) | `502` |
 | Qualquer outro (inclui credencial ausente do Claude) | `500`, detalhe só no log |
 
-Os handlers dependem de interfaces pequenas declaradas no próprio pacote `http` (`JobTailorer`, `JobReader`): quem consome define a interface; os serviços de `application` a satisfazem implicitamente.
+Os handlers dependem de interfaces pequenas declaradas no próprio pacote `http` (`ResumeImporter`, `JobTailorer`, `JobReader`), reunidas em `http.Services`: quem consome define a interface; os serviços de `application` a satisfazem implicitamente.
 
 ## Stack e convenções técnicas
 

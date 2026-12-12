@@ -10,18 +10,28 @@ import (
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/application"
 )
 
+// Services are the use cases behind the routes. A struct with named fields
+// reads better at the call site than a long list of positional arguments.
+type Services struct {
+	Resumes  *application.ResumeService
+	Importer ResumeImporter
+	Tailor   JobTailorer
+	Jobs     JobReader
+}
+
 // NewRouter builds the API's routes. Since Go 1.22, http.ServeMux understands
 // method + path patterns ("GET /health"), so no third-party router is needed;
 // a request with another method gets 405 Method Not Allowed automatically.
-func NewRouter(resumes *application.ResumeService, tailor JobTailorer, jobs JobReader) http.Handler {
+func NewRouter(s Services) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handleHealth)
 
-	rh := resumeHandlers{svc: resumes}
+	rh := resumeHandlers{svc: s.Resumes}
 	mux.HandleFunc("PUT /api/resume", rh.put)
 	mux.HandleFunc("GET /api/resume", rh.get)
+	mux.HandleFunc("POST /api/resume/import", importHandlers{importer: s.Importer}.post)
 
-	jh := jobHandlers{tailor: tailor, reader: jobs}
+	jh := jobHandlers{tailor: s.Tailor, reader: s.Jobs}
 	mux.HandleFunc("POST /api/jobs", jh.post)
 	mux.HandleFunc("GET /api/jobs", jh.list)
 	mux.HandleFunc("GET /api/jobs/{id}", jh.get)

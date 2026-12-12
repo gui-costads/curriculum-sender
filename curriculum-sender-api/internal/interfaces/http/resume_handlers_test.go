@@ -14,10 +14,18 @@ import (
 
 var testNow = time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 
-func newTestRouter() http.Handler {
-	svc := application.NewResumeService(memory.NewResumeRepository(), func() time.Time { return testNow })
-	return NewRouter(svc, &fakeTailorer{}, &fakeJobReader{})
+// testServices has a real ResumeService (in-memory) and fakes for the rest;
+// each test replaces the fake it needs.
+func testServices() Services {
+	return Services{
+		Resumes:  application.NewResumeService(memory.NewResumeRepository(), func() time.Time { return testNow }),
+		Importer: &fakeImporter{},
+		Tailor:   &fakeTailorer{},
+		Jobs:     &fakeJobReader{},
+	}
 }
+
+func newTestRouter() http.Handler { return NewRouter(testServices()) }
 
 const validResumeBody = `{
   "name": "Ada Lovelace",

@@ -16,11 +16,45 @@ import (
 // Structured outputs require every object to list all its properties as
 // required and to set additionalProperties: false. A schema that breaks this
 // is rejected by the API at runtime — this test catches it first.
-func TestOutputSchema_IsStrict(t *testing.T) {
-	var schema map[string]any
-	if err := json.Unmarshal([]byte(outputSchema), &schema); err != nil {
-		t.Fatalf("outputSchema is not valid JSON: %v", err)
+func TestOutputSchemas_AreStrict(t *testing.T) {
+	for name, s := range map[string]schema{"tailor": tailorSchema, "draft": draftSchema} {
+		t.Run(name, func(t *testing.T) { assertStrict(t, s) })
 	}
+}
+
+// The schemas as the API sees them (after JSON encoding).
+func asJSON(t *testing.T, s schema) map[string]any {
+	t.Helper()
+	data, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestTailorSchema_Shape(t *testing.T) {
+	props := asJSON(t, tailorSchema)["properties"].(map[string]any)
+	for _, k := range []string{"jobTitle", "company", "jobLanguage", "resumeLanguage", "resume"} {
+		if _, ok := props[k]; !ok {
+			t.Errorf("schema lacks %q", k)
+		}
+	}
+}
+
+// The draft is a plain resume: highlights are strings, not {text, source}.
+func TestDraftSchema_Shape(t *testing.T) {
+	props := asJSON(t, draftSchema)["properties"].(map[string]any)
+	exp := props["experiences"].(map[string]any)["items"].(map[string]any)["properties"].(map[string]any)
+	if item := exp["highlights"].(map[string]any)["items"].(map[string]any); item["type"] != "string" {
+		t.Errorf("highlight item = %v, want a string", item)
+	}
+}
+
+func assertStrict(t *testing.T, s schema) {
 	var walk func(path string, node any)
 	walk = func(path string, node any) {
 		m, ok := node.(map[string]any)
@@ -53,14 +87,7 @@ func TestOutputSchema_IsStrict(t *testing.T) {
 			}
 		}
 	}
-	walk("$", schema)
-
-	props := schema["properties"].(map[string]any)
-	for _, k := range []string{"jobTitle", "company", "jobLanguage", "resumeLanguage", "resume"} {
-		if _, ok := props[k]; !ok {
-			t.Errorf("schema lacks %q", k)
-		}
-	}
+	walk("$", asJSON(t, s))
 }
 
 func sampleRequest(t *testing.T) tailoring.Request {

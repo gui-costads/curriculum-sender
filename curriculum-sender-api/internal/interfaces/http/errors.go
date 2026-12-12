@@ -31,6 +31,14 @@ func writeDomainError(w http.ResponseWriter, err error) {
 	case errors.Is(err, resume.ErrVersionConflict):
 		writeError(w, http.StatusConflict, "resume was changed at the same time, try again", nil)
 
+	// Resume import.
+	case errors.Is(err, resume.ErrUnsupportedFile): // before ErrInvalidImport, its parent
+		writeError(w, http.StatusUnsupportedMediaType, "only PDF and DOCX files are accepted", []string{err.Error()})
+	case errors.Is(err, resume.ErrInvalidImport):
+		writeError(w, http.StatusUnprocessableEntity, "the files could not be imported", []string{err.Error()})
+	case errors.Is(err, resume.ErrConversionFailed):
+		writeError(w, http.StatusBadGateway, "Claude could not convert the files into a resume", []string{err.Error()})
+
 	// Jobs and tailoring.
 	case errors.Is(err, job.ErrUnreadable):
 		// The request is fine, but the link could not be read: the Owner

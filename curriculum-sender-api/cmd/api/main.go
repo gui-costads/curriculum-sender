@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/application"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/docx"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/fetcher"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/llm"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/postgres"
@@ -61,17 +62,21 @@ func run() error {
 	resumes := application.NewResumeService(resumeRepo, time.Now)
 	jobRepo := postgres.NewJobRepository(db)
 	tailoredRepo := postgres.NewTailoredResumeRepository(db)
-	// The Claude client reads ANTHROPIC_API_KEY (or an `ant auth login` profile)
-	// by itself; a missing credential shows up on the first POST /api/jobs.
+	// One Claude client serves both ports (tailoring and import). It reads
+	// ANTHROPIC_API_KEY (or an `ant auth login` profile) by itself; a missing
+	// credential shows up on the first request that calls Claude.
+	claude := llm.New(envOr("ANTHROPIC_MODEL", llm.DefaultModel))
 	tailoringSvc := application.NewTailoringService(
 		resumeRepo, jobRepo, fetcher.New(),
-		llm.New(envOr("ANTHROPIC_MODEL", llm.DefaultModel)), tailoredRepo, time.Now,
+		claude, tailoredRepo, time.Now,
 	)
 	jobs := application.NewJobService(jobRepo, tailoredRepo)
+	// docx.Text is a plain function: it is the dependency itself.
+	importer := application.NewImportService(claude, docx.Text)
 
 	srv := &http.Server{
 		Addr:    ":" + port,
-		Handler: api.NewRouter(resumes, tailoringSvc, jobs),
+		Handler: api.NewRouter(api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs}),
 		// Without a header timeout a slow client could hold a connection forever.
 		ReadHeaderTimeout: 5 * time.Second,
 	}

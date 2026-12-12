@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/tailoring"
 )
 
@@ -37,5 +38,29 @@ func TestClaude_TailorsWithoutFabrication(t *testing.T) {
 
 	if err := tailoring.DetectFabrication(req.Resume, result.Content, result.Translation()); err != nil {
 		t.Errorf("Claude's answer has fabrication:\n%v", err)
+	}
+}
+
+func TestClaude_ConvertsATextResume(t *testing.T) {
+	model := os.Getenv("ANTHROPIC_MODEL")
+	if model == "" {
+		model = DefaultModel
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+
+	text := "Ada Lovelace\nada@example.com\n\nExperience\nAcme — Backend Developer (Jan 2022 – present)\n" +
+		"- Built the billing API in Go\n- Cut report time by 40% with PostgreSQL views\n\nSkills: Go, PostgreSQL"
+	draft, err := New(model).Convert(ctx, []resume.Document{{Name: "cv.docx", Kind: resume.PlainText, Data: []byte(text)}})
+	if err != nil {
+		t.Fatalf("Convert: %v", err)
+	}
+	t.Logf("draft: %+v", draft)
+
+	if draft.Name != "Ada Lovelace" || len(draft.Experiences) != 1 || !draft.Experiences[0].Period.IsCurrent() {
+		t.Errorf("draft = %+v, want Ada with one current experience", draft)
+	}
+	if err := draft.Validate(); err != nil {
+		t.Errorf("draft has problems: %v", err)
 	}
 }

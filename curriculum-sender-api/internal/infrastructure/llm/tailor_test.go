@@ -35,7 +35,7 @@ type fakeAPI struct {
 	header http.Header
 }
 
-func (f *fakeAPI) start(t *testing.T) *Tailor {
+func (f *fakeAPI) start(t *testing.T) *Claude {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)

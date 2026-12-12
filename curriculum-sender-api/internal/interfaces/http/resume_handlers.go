@@ -2,8 +2,6 @@ package http
 
 import (
 	"encoding/json"
-	"errors"
-	"io"
 	"net/http"
 	"time"
 
@@ -11,10 +9,6 @@ import (
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume/resumejson"
 )
-
-// maxResumeBytes caps the request body: a resume is a few KB, so 1 MiB is
-// generous and protects the server from huge uploads.
-const maxResumeBytes = 1 << 20
 
 type resumeHandlers struct {
 	svc *application.ResumeService
@@ -28,14 +22,8 @@ type versionResponse struct {
 }
 
 func (h resumeHandlers) put(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxResumeBytes))
-	if err != nil {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
-			writeError(w, http.StatusRequestEntityTooLarge, "resume is larger than 1 MiB", nil)
-			return
-		}
-		writeError(w, http.StatusBadRequest, "could not read request body", nil)
+	body, ok := readBody(w, r)
+	if !ok {
 		return
 	}
 

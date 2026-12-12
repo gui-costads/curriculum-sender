@@ -17,6 +17,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/application"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/fetcher"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/llm"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/postgres"
 	// Our package is also named "http"; the alias avoids clashing with net/http.
 	api "github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/interfaces/http"
@@ -55,11 +57,21 @@ func run() error {
 	}
 
 	// Wiring: concrete adapter -> use case -> HTTP. Only main knows all three.
-	resumes := application.NewResumeService(postgres.NewResumeRepository(db), time.Now)
+	resumeRepo := postgres.NewResumeRepository(db)
+	resumes := application.NewResumeService(resumeRepo, time.Now)
+	jobRepo := postgres.NewJobRepository(db)
+	tailoredRepo := postgres.NewTailoredResumeRepository(db)
+	// The Claude client reads ANTHROPIC_API_KEY (or an `ant auth login` profile)
+	// by itself; a missing credential shows up on the first POST /api/jobs.
+	tailoringSvc := application.NewTailoringService(
+		resumeRepo, jobRepo, fetcher.New(),
+		llm.New(envOr("ANTHROPIC_MODEL", llm.DefaultModel)), tailoredRepo, time.Now,
+	)
+	jobs := application.NewJobService(jobRepo, tailoredRepo)
 
 	srv := &http.Server{
 		Addr:    ":" + port,
-		Handler: api.NewRouter(resumes),
+		Handler: api.NewRouter(resumes, tailoringSvc, jobs),
 		// Without a header timeout a slow client could hold a connection forever.
 		ReadHeaderTimeout: 5 * time.Second,
 	}

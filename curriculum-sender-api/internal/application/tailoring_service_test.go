@@ -15,8 +15,9 @@ import (
 // --- hand-written fakes of the ports ---
 
 type fakeJobs struct {
-	byURL map[string]job.Posting
-	saved []job.Posting
+	byURL  map[string]job.Posting
+	saved  []job.Posting
+	listed []job.Posting // what List returns
 }
 
 func (f *fakeJobs) FindByURL(_ context.Context, u job.URL) (job.Posting, error) {
@@ -25,6 +26,17 @@ func (f *fakeJobs) FindByURL(_ context.Context, u job.URL) (job.Posting, error) 
 	}
 	return job.Posting{}, job.ErrNotFound
 }
+
+func (f *fakeJobs) FindByID(_ context.Context, id job.ID) (job.Posting, error) {
+	for _, p := range f.byURL {
+		if p.ID() == id {
+			return p, nil
+		}
+	}
+	return job.Posting{}, job.ErrNotFound
+}
+
+func (f *fakeJobs) List(_ context.Context) ([]job.Posting, error) { return f.listed, nil }
 
 func (f *fakeJobs) Save(_ context.Context, p job.Posting) error {
 	f.saved = append(f.saved, p)
@@ -65,11 +77,19 @@ func (f *fakeTailor) Tailor(_ context.Context, req tailoring.Request) (tailoring
 	return r, nil
 }
 
-type fakeTailored struct{ saved []tailoring.TailoredResume }
+type fakeTailored struct {
+	saved     []tailoring.TailoredResume
+	listedFor []job.ID // postings passed to ListByPosting
+}
 
 func (f *fakeTailored) Save(_ context.Context, t tailoring.TailoredResume) error {
 	f.saved = append(f.saved, t)
 	return nil
+}
+
+func (f *fakeTailored) ListByPosting(_ context.Context, id job.ID) ([]tailoring.TailoredResume, error) {
+	f.listedFor = append(f.listedFor, id)
+	return f.saved, nil
 }
 
 // --- fixtures ---

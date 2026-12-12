@@ -5,8 +5,10 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/job"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume/resumejson"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/tailoring"
 )
 
 // errorResponse is the body of every error: a summary plus, when there are
@@ -28,6 +30,21 @@ func writeDomainError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "no resume saved yet", nil)
 	case errors.Is(err, resume.ErrVersionConflict):
 		writeError(w, http.StatusConflict, "resume was changed at the same time, try again", nil)
+
+	// Jobs and tailoring.
+	case errors.Is(err, job.ErrUnreadable):
+		// The request is fine, but the link could not be read: the Owner
+		// sends it again with the job text pasted.
+		writeError(w, http.StatusUnprocessableEntity, `could not read the job from the link; send the job text in "description"`, []string{err.Error()})
+	case errors.Is(err, job.ErrInvalid):
+		writeError(w, http.StatusUnprocessableEntity, "job is invalid", details(err))
+	case errors.Is(err, job.ErrNotFound):
+		writeError(w, http.StatusNotFound, "job posting not found", nil)
+	case errors.Is(err, tailoring.ErrFabrication):
+		writeError(w, http.StatusUnprocessableEntity, "the tailored resume had facts that are not in your resume, even after a new attempt; nothing was saved", details(err))
+	case errors.Is(err, tailoring.ErrTailorFailed):
+		// 502 Bad Gateway: the upstream service (Claude) gave an unusable answer.
+		writeError(w, http.StatusBadGateway, "Claude could not generate the tailored resume", []string{err.Error()})
 	default:
 		// Unknown errors may contain internals (SQL, hosts...): log them, but
 		// send the client only a generic message.

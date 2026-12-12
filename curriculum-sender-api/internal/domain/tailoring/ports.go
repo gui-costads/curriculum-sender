@@ -33,4 +33,7 @@ type Tailor interface {
 // Repository stores TailoredResumes.
 type Repository interface {
 	Save(ctx context.Context, t TailoredResume) error
+	// ListByPosting returns the posting's TailoredResumes, most recent first
+	// (the first one is the current one); empty when there is none.
+	ListByPosting(ctx context.Context, postingID job.ID) ([]TailoredResume, error)
 }

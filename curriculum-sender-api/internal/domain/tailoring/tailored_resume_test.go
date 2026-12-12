@@ -91,3 +91,30 @@ func TestNewTailoredResume_TranslationFollowsLanguages(t *testing.T) {
 		})
 	}
 }
+
+// RestoreTailoredResume rebuilds a stored TailoredResume. It does not run
+// DetectFabrication again: the content was checked when it was created and
+// is immutable since.
+func TestRestoreTailoredResume(t *testing.T) {
+	_, _, desc := fixtures(t)
+	content := tailored(t)
+	at := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+
+	tr, err := RestoreTailoredResume("tr-1", "posting-1", 3, desc.String(), content, at)
+	if err != nil {
+		t.Fatalf("RestoreTailoredResume: %v", err)
+	}
+	if tr.ID() != "tr-1" || tr.PostingID() != "posting-1" || tr.ResumeVersion() != 3 ||
+		tr.JobDescription() != desc || !tr.CreatedAt().Equal(at) || tr.Content().Headline != content.Headline {
+		t.Errorf("restored = %+v", tr)
+	}
+
+	for name, args := range map[string][2]string{"empty id": {"", "posting-1"}, "empty posting": {"tr-1", " "}} {
+		if _, err := RestoreTailoredResume(args[0], args[1], 3, desc.String(), content, at); !errors.Is(err, ErrCorruptRecord) {
+			t.Errorf("%s: err = %v, want ErrCorruptRecord", name, err)
+		}
+	}
+	if _, err := RestoreTailoredResume("tr-1", "posting-1", 3, "  ", content, at); !errors.Is(err, ErrCorruptRecord) {
+		t.Errorf("empty job description: err = %v, want ErrCorruptRecord", err)
+	}
+}

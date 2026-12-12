@@ -16,7 +16,7 @@ var testNow = time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 
 func newTestRouter() http.Handler {
 	svc := application.NewResumeService(memory.NewResumeRepository(), func() time.Time { return testNow })
-	return NewRouter(svc)
+	return NewRouter(svc, &fakeTailorer{}, &fakeJobReader{})
 }
 
 const validResumeBody = `{

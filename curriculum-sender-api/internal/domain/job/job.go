@@ -19,7 +19,7 @@ var ErrInvalid = errors.New("invalid job")
 var (
 	ErrInvalidURL       = domainerr.New(ErrInvalid, "job URL must be an absolute http(s) link")
 	ErrEmptyDescription = domainerr.New(ErrInvalid, "job description is empty")
-	ErrInvalidID        = domainerr.New(ErrInvalid, "job posting id is empty")
+	ErrInvalidID        = domainerr.New(ErrInvalid, "job posting id is not a valid UUID")
 )
 
 // URL is the normalized link of a JobPosting. Two links to the same job
@@ -77,6 +77,16 @@ type ID string
 // NewID returns a random UUID version 4.
 func NewID() ID { return ID(ident.NewUUID()) }
 
+// ParseID validates an id received from outside (a URL path, a database
+// row). Upper-case hex is accepted and normalized to the canonical form.
+func ParseID(s string) (ID, error) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if !ident.IsUUID(s) {
+		return "", ErrInvalidID
+	}
+	return ID(s), nil
+}
+
 // Posting is a JobPosting: the identity of a job the Owner sent. Its text is
 // not stored here — each TailoredResume keeps the JobDescription it used.
 type Posting struct {
@@ -101,14 +111,15 @@ func NewPosting(u URL, title, company string, now time.Time) Posting {
 
 // RestorePosting rebuilds a stored JobPosting (used by repositories).
 func RestorePosting(id, rawURL, title, company string, createdAt time.Time) (Posting, error) {
-	if strings.TrimSpace(id) == "" {
-		return Posting{}, ErrInvalidID
+	pid, err := ParseID(id)
+	if err != nil {
+		return Posting{}, err
 	}
 	u, err := ParseURL(rawURL)
 	if err != nil {
 		return Posting{}, err
 	}
-	return Posting{id: ID(id), url: u, title: title, company: company, createdAt: createdAt}, nil
+	return Posting{id: pid, url: u, title: title, company: company, createdAt: createdAt}, nil
 }
 
 func (p Posting) ID() ID               { return p.id }

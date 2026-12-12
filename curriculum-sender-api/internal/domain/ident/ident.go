@@ -16,3 +16,24 @@ func NewUUID() string {
 	b[8] = b[8]&0x3f | 0x80 // variant RFC 9562
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
+
+// IsUUID reports whether s is a UUID in its canonical lower-case text form
+// (8-4-4-4-12 hexadecimal digits), the only form NewUUID produces.
+func IsUUID(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+	for i, c := range s {
+		switch i {
+		case 8, 13, 18, 23:
+			if c != '-' {
+				return false
+			}
+		default:
+			if !('0' <= c && c <= '9' || 'a' <= c && c <= 'f') {
+				return false
+			}
+		}
+	}
+	return true
+}

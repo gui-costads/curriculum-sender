@@ -172,16 +172,32 @@ O domínio não depende de ninguém. Só o `cmd/api` conhece as implementações
 | `PUT` | `/api/resume` | Salva o currículo base |
 | `GET` | `/api/resume` | Retorna o currículo base |
 | `POST` | `/api/resume/import` | `multipart/form-data` com 1..N arquivos PDF/DOCX → devolve um ResumeDraft (não salva) |
-| `POST` | `/api/jobs` | `{ "url": "...", "description": "opcional, texto colado" }` → cria vaga + currículo ajustado |
-| `GET` | `/api/jobs` | Lista vagas enviadas |
-| `GET` | `/api/jobs/{id}` | Detalhe da vaga com o currículo ajustado |
+| `POST` | `/api/jobs` | `{ "url": "...", "description": "opcional, texto colado" }` → `201` com `{ jobPosting, tailoredResume }` e `Location: /api/jobs/{id}`. Síncrono: espera o Claude |
+| `GET` | `/api/jobs` | `{ "jobPostings": [...] }`, mais recente primeiro |
+| `GET` | `/api/jobs/{id}` | `{ jobPosting, tailoredResumes: [...] }`, mais recente primeiro (o primeiro é o atual) |
+
+`tailoredResume` = `{ id, resumeVersion, jobDescription, createdAt, resume }` (o `resume` no schema do TailoredResume).
+
+**Erros de `/api/jobs`** (corpo sempre `{ "error": "...", "details": [...] }`; o mapeamento fica só em `interfaces/http/errors.go`):
+
+| Situação | Status |
+|---|---|
+| Corpo que não é o JSON esperado (inclui campo desconhecido) | `400` |
+| URL inválida (`job.ErrInvalid`) | `422` |
+| Não consegui ler o link (`job.ErrUnreadable`) — reenviar com `description` | `422` |
+| Fabrication mesmo após a nova tentativa — `details` lista as violações | `422` |
+| Nenhum currículo salvo ainda / vaga inexistente (ID malformado também) | `404` |
+| Resposta do Claude inutilizável (`tailoring.ErrTailorFailed`) | `502` |
+| Qualquer outro (inclui credencial ausente do Claude) | `500`, detalhe só no log |
+
+Os handlers dependem de interfaces pequenas declaradas no próprio pacote `http` (`JobTailorer`, `JobReader`): quem consome define a interface; os serviços de `application` a satisfazem implicitamente.
 
 ## Stack e convenções técnicas
 
 - **Go 1.26**, roteamento com `net/http` padrão (`http.ServeMux` com padrões `METHOD /path/{id}`).
 - **Postgres:** driver `github.com/jackc/pgx/v5` (pool `pgxpool`); SQL escrito à mão nos repositórios, sempre com parâmetros `$1`; timestamps `timestamptz` em UTC. IDs: o número sequencial quando a entidade é única por instalação (ResumeVersion); `uuid` quando houver várias (JobPosting, TailoredResume).
 - **Formato JSON do currículo:** definido **uma vez** em `internal/domain/resume/resumejson` (base: `Marshal`/`Unmarshal`; ajustado: `MarshalTailored`/`UnmarshalTailored`, que reaproveitam o base e só mudam o highlight) e usado pela API, pelo `jsonb` e pelo LLM. As structs do domínio não têm tags `json`.
-- **IDs `uuid`:** gerados por `internal/domain/ident` (stdlib, sem dependência).
+- **IDs `uuid`:** gerados e validados por `internal/domain/ident` (stdlib, sem dependência). ID vindo de fora (rota, banco) passa por `job.ParseID` antes de chegar ao SQL.
 - **Erros de regra de negócio** casam com um "pai" do seu domínio (`resume.ErrInvalid`, `job.ErrInvalid`, `tailoring.ErrFabrication`), criados com `domainerr.New(pai, msg)`; a camada HTTP usa o pai para escolher o status sem listar cada regra.
 - **Testes de infraestrutura:** funções puras de um adapter (ex.: `extractText` do HTML) têm teste unitário comum; o que faz I/O (Postgres, HTTP com `httptest.NewServer`, LLM) fica atrás da tag `integration`.
 - **Ambiente local:** PostgreSQL instalado nativamente na máquina (sem Docker); DBeaver para inspecionar o banco. Testes de integração usam um banco separado (`curriculum_sender_test`).

@@ -1,6 +1,8 @@
 package tailoring
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -60,6 +62,31 @@ func NewTailoredResume(posting job.Posting, version resume.Version, desc job.Des
 		jobDescription: desc,
 		content:        r.Content,
 		createdAt:      now,
+	}, nil
+}
+
+// ErrCorruptRecord means a stored TailoredResume is missing data it always
+// has when created — a storage problem, not a business rule.
+var ErrCorruptRecord = errors.New("corrupt tailored resume record")
+
+// RestoreTailoredResume rebuilds a TailoredResume read from storage. It does
+// not run DetectFabrication again: the content was checked when it was
+// created and is immutable since (and the check would need the ResumeVersion).
+func RestoreTailoredResume(id, postingID string, resumeVersion int, jobDescription string, content Content, createdAt time.Time) (TailoredResume, error) {
+	if strings.TrimSpace(id) == "" || strings.TrimSpace(postingID) == "" {
+		return TailoredResume{}, fmt.Errorf("%w: empty id", ErrCorruptRecord)
+	}
+	desc, err := job.NewDescription(jobDescription)
+	if err != nil {
+		return TailoredResume{}, fmt.Errorf("%w: %w", ErrCorruptRecord, err)
+	}
+	return TailoredResume{
+		id:             ID(id),
+		postingID:      job.ID(postingID),
+		resumeVersion:  resumeVersion,
+		jobDescription: desc,
+		content:        content,
+		createdAt:      createdAt,
 	}, nil
 }
 

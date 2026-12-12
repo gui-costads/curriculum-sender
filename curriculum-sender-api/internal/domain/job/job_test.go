@@ -102,3 +102,18 @@ func TestRestorePosting_RequiresValidURL(t *testing.T) {
 		t.Errorf("empty id: error = %v, want an id error", err)
 	}
 }
+
+func TestParseID(t *testing.T) {
+	valid := string(NewID())
+	if id, err := ParseID(valid); err != nil || string(id) != valid {
+		t.Errorf("ParseID(%q) = %q, %v", valid, id, err)
+	}
+	if id, err := ParseID("6F1C3E1A-0000-4000-8000-00000000000A"); err != nil || id != "6f1c3e1a-0000-4000-8000-00000000000a" {
+		t.Errorf("upper case: got %q, %v; want the lower-case form", id, err)
+	}
+	for _, bad := range []string{"", "42", "not-a-uuid", "6f1c3e1a-0000-4000-8000-00000000000g", "6f1c3e1a00004000800000000000000a"} {
+		if _, err := ParseID(bad); !errors.Is(err, ErrInvalidID) {
+			t.Errorf("ParseID(%q) err = %v, want ErrInvalidID", bad, err)
+		}
+	}
+}

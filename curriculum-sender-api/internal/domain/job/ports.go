@@ -21,6 +21,10 @@ var (
 type Repository interface {
 	// FindByURL returns the posting with this (normalized) URL, or ErrNotFound.
 	FindByURL(ctx context.Context, u URL) (Posting, error)
+	// FindByID returns the posting with this id, or ErrNotFound.
+	FindByID(ctx context.Context, id ID) (Posting, error)
+	// List returns every posting, most recent first.
+	List(ctx context.Context) ([]Posting, error)
 	Save(ctx context.Context, p Posting) error
 }
 

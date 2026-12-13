@@ -337,6 +337,7 @@ Atualizado em 2026-12-12. O detalhe de cada parte está nas seções acima; aqui
 | Segurança da API | Só `127.0.0.1`, checagem de `Host`, CSRF da stdlib, cabeçalhos, limites de corpo/tempo | 87cb71f |
 | Front | Angular 22 zoneless: histórico + comparação ajustado × original, nova vaga, editor/importação do currículo, PDF pelo navegador | 448ac37 → 084042f |
 | Segredos no Claude Code | `.claude/settings.json` nega ler/editar `.env` | 299a3ff |
+| README na raiz | Para quem clona: o que faz, a garantia de "nunca inventa", requisitos e custo, instalação (banco, `.env`, `ant auth login`, API, front), segurança, testes. Detalhes ficam aqui no CLAUDE.md, o README aponta para cá | (este) |
 | Erros do Claude legíveis | Domínio `upstream` (4 tipos), `llm.classify`, `503` com `code` próprio, mensagens em português compartilhadas no front (`api/llm-errors.ts`) | 4ea5b13 |
 
 Fluxo real conferido: importação → salvar → vaga real → currículo ajustado sem violações → PDF (com Claude Haiku 5.5).
@@ -352,7 +353,7 @@ Fluxo real conferido: importação → salvar → vaga real → currículo ajust
 
 Em ordem do que eu faria primeiro; cada uma passa pelo fluxo acima (teste antes, revisão de segurança).
 
-1. **README.md na raiz** — o projeto é open source e quem clona não tem um passo a passo (Postgres, `.env`, chave, rodar). Hoje isso está espalhado no CLAUDE.md.
+1. **Licença** — sem um arquivo `LICENSE`, ninguém tem permissão legal de usar ou alterar o código, mesmo público; o projeto só é open source de fato com uma (MIT é a mais simples; a escolha é do Owner).
 2. **CI no GitHub Actions** — `gofmt`, `go vet`, `go test` (com Postgres de serviço), `ng test`, `ng build`, `npm audit`, `govulncheck`. Pega regressão sem depender do WSL.
 3. **Conferir a chave sem gastar** — `GET /v1/models` da Anthropic é gratuito e já diz se a chave vale; uma rota `GET /api/llm/status` deixaria o front avisar *antes* de enviar a vaga (crédito não aparece aí; esse continua no `llm_no_credit`).
 4. **Chave ausente com `llm_auth`** — hoje, sem `ANTHROPIC_API_KEY` e sem `ant auth login`, o erro do SDK ainda vira `500`; melhor checar na subida da API e avisar no log, e responder `llm_auth`.
@@ -362,4 +363,5 @@ Em ordem do que eu faria primeiro; cada uma passa pelo fluxo acima (teste antes,
 8. **Aviso de alterações não salvas** em `/curriculo` — hoje um rascunho importado se perde ao trocar de página.
 9. **Go servindo o front** (`embed`) — um binário só, mesma origem, CSP do front.
 10. **Carta de apresentação** — mesma ideia do ajuste, com as mesmas regras de "nunca inventa" (precisaria de regras próprias no domínio).
-11. **e2e com Playwright** — o fluxo completo com um Claude falso.
+11. **Capturas de tela no README** — mostrar o editor, a comparação ajustado × original e o PDF ajuda quem chega pelo GitHub a entender o projeto em segundos (com um currículo fictício, nunca o real).
+12. **e2e com Playwright** — o fluxo completo com um Claude falso.

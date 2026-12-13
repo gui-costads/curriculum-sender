@@ -5,6 +5,7 @@ import { FormField, form, submit } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { ResumeVersion } from '../../api/api.models';
 import { ApiService, apiError } from '../../api/api.service';
+import { llmErrorMessage } from '../../api/llm-errors';
 import { FieldErrors } from '../../shared/field-errors';
 import { EditableResume, emptyResume, fromEditable, toEditable } from '../editable';
 import { resumeSchema } from '../resume-schema';
@@ -213,7 +214,7 @@ export class ResumePage {
       const body = apiError(err);
       const status = err instanceof HttpErrorResponse ? err.status : 0;
       this.problem.set({
-        message: importErrors[status] ?? body.error,
+        message: llmErrorMessage(body.code) ?? importErrors[status] ?? body.error,
         details: body.details ?? [],
       });
     } finally {

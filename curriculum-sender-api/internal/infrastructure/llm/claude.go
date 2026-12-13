@@ -72,7 +72,7 @@ func (c *Claude) ask(ctx context.Context, system string, content []anthropic.Bet
 	}
 	resp, err := c.client.Beta.Messages.New(ctx, params)
 	if err != nil {
-		return "", fmt.Errorf("calling Claude: %w", err)
+		return "", classify(fmt.Errorf("calling Claude: %w", err))
 	}
 
 	switch resp.StopReason {

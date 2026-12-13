@@ -151,6 +151,10 @@ describe('NewJob', () => {
       'link não é válido',
     ],
     ['Claude failed', 502, { code: 'tailor_failed', error: 'x' }, 'não conseguiu gerar'],
+    ['no credit', 503, { code: 'llm_no_credit', error: 'x' }, 'créditos'],
+    ['key rejected', 503, { code: 'llm_auth', error: 'x' }, 'ANTHROPIC_API_KEY'],
+    ['rate limited', 503, { code: 'llm_rate_limited', error: 'x' }, 'Espere'],
+    ['Claude down', 503, { code: 'llm_unavailable', error: 'x' }, 'fora do ar'],
     ['unknown', 500, { error: 'internal error' }, 'internal error'],
   ])('explains the error: %s', async (_, status, body, text) => {
     const api = new FakeApi();

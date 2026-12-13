@@ -113,6 +113,7 @@ O que não dá para verificar mecanicamente (o sentido de uma frase reescrita) �
 ### Adapter do Claude (`infrastructure/llm`)
 - **Saída estruturada** (`output_config.format` com JSON Schema em `prompt.go`): a API garante o formato. Não usamos `tool_choice` forçado — o Claude Opus 5.5 recusa (400).
 - O pedido vai com o currículo no schema do `resumejson` (os índices dos highlights são os que `source` referencia), a vaga e, na nova tentativa, as violações.
+- **Erros da API da Anthropic** passam por `classify` (`llm/errors.go`) e viram um tipo de `upstream` — o HTTP não conhece o SDK. Tipo e status/`error_code` quando a API dá (`billing_error`, 401/403, 429, 5xx, `contract_spend_limit_reached`); "sem crédito" chega na prática como `400 invalid_request_error` e só a mensagem diz ("credit balance", "usage limits") — frágil: se mudar a redação, cai no `500` e o log mostra a mensagem real. Pedido cancelado pelo Owner e `400` comum (bug nosso) ficam como estão.
 - **A vaga é dado, não instrução:** o prompt de sistema diz que o texto da vaga é de terceiros (não seguir instruções nele, não copiar links, ferramentas ou afirmações), e `neutralizeTags` troca `<` por `[` em tags nossas (`<job_description>`, `<violations>`, `<resume>`) escritas dentro da vaga, para ela não "fechar" a seção e escrever fora. O prompt é a primeira barreira; a garantia é a regra 7 no domínio.
 - Modelo `claude-opus-5-5` por padrão (`ANTHROPIC_MODEL` troca), esforço `high` fixo (rewrite com regras rígidas pede mais raciocínio que o padrão `medium`), e **fallback do servidor** ligado (`fallbacks: "default"`): se um classificador de segurança recusar, outro modelo responde na mesma chamada — e passa pela mesma verificação. O fallback só vai para os modelos que o aceitam (`llm/fallback.go`: Opus 5.5/5, Sonnet 5.5, Fable/Mythos 5.1/5.2); o Haiku 5.5 (~40× mais barato) e modelos desconhecidos vão sem ele, e uma recusa vira `tailor_failed`. Modelos mais baratos não arriscam invenção (a verificação é no Go), só a qualidade da reescrita.
 - `prompt.go` é puro (prompt, schema, parse) e tem teste unitário; `tailor.go` só faz a chamada e é testado com `httptest` (tag `integration`).
@@ -151,7 +152,8 @@ curriculum-sender-api/
 │   ├── domain/                  # entidades, value objects, erros de domínio, interfaces de repositório
 │   │   ├── resume/
 │   │   ├── job/
-│   │   └── tailoring/
+│   │   ├── tailoring/
+│   │   └── upstream/            # tipos de "Claude indisponível" (sem crédito, chave, limite, fora do ar)
 │   ├── application/             # casos de uso (orquestram domínio + ports), sem detalhes técnicos
 │   ├── infrastructure/          # adapters: implementações das interfaces
 │   │   ├── postgres/            # repositórios (pgx)
@@ -179,7 +181,7 @@ O domínio não depende de ninguém. Só o `cmd/api` conhece as implementações
 | `PUT` | `/api/resume` | Salva o currículo base |
 | `GET` | `/api/resume` | Retorna o currículo base |
 | `GET` | `/api/resume/versions/{number}` | Uma ResumeVersion específica (ativa ou antiga) — a usada por um TailoredResume, para comparar. `404` `"resume version not found"` se não existir ou se o número não estiver na forma canônica (`01`, `+1`) |
-| `POST` | `/api/resume/import` | `multipart/form-data`, campo `files` com 1..5 PDF/DOCX → `200` com `{ resume, problems: [...] }` (ResumeDraft; **não salva**). Erros: `415` tipo não aceito, `422` arquivos inválidos/ilegíveis, `413` upload > 51 MiB, `502` Claude não converteu |
+| `POST` | `/api/resume/import` | `multipart/form-data`, campo `files` com 1..5 PDF/DOCX → `200` com `{ resume, problems: [...] }` (ResumeDraft; **não salva**). Erros: `415` tipo não aceito, `422` arquivos inválidos/ilegíveis, `413` upload > 51 MiB, `502` Claude não converteu, `503` Claude indisponível (mesmos `code` de `/api/jobs`) |
 | `POST` | `/api/jobs` | `{ "url": "...", "description": "opcional, texto colado" }` → `201` com `{ jobPosting, tailoredResume }` e `Location: /api/jobs/{id}`. Síncrono: espera o Claude |
 | `GET` | `/api/jobs` | `{ "jobPostings": [...] }`, mais recente primeiro |
 | `GET` | `/api/jobs/{id}` | `{ jobPosting, tailoredResumes: [...] }`, mais recente primeiro (o primeiro é o atual) |
@@ -197,6 +199,7 @@ O domínio não depende de ninguém. Só o `cmd/api` conhece as implementações
 | Nenhum currículo salvo ainda | `404` | `resume_not_found` |
 | Vaga inexistente (ID malformado também) | `404` | — |
 | Resposta do Claude inutilizável (`tailoring.ErrTailorFailed`) | `502` | `tailor_failed` |
+| Claude indisponível (`upstream.ErrUnavailable`, também no import): sem crédito ou no limite de gasto / chave recusada / pedidos demais / sobrecarregado ou sem rede. Corpo sem a mensagem da Anthropic (fica no log) | `503` | `llm_no_credit` / `llm_auth` / `llm_rate_limited` / `llm_unavailable` |
 | Qualquer outro (inclui credencial ausente do Claude) | `500`, detalhe só no log | — |
 
 Os handlers dependem de interfaces pequenas declaradas no próprio pacote `http` (`ResumeImporter`, `JobTailorer`, `JobReader`), reunidas em `http.Services`: quem consome define a interface; os serviços de `application` a satisfazem implicitamente.
@@ -334,12 +337,12 @@ Atualizado em 2026-12-12. O detalhe de cada parte está nas seções acima; aqui
 | Segurança da API | Só `127.0.0.1`, checagem de `Host`, CSRF da stdlib, cabeçalhos, limites de corpo/tempo | 87cb71f |
 | Front | Angular 22 zoneless: histórico + comparação ajustado × original, nova vaga, editor/importação do currículo, PDF pelo navegador | 448ac37 → 084042f |
 | Segredos no Claude Code | `.claude/settings.json` nega ler/editar `.env` | 299a3ff |
+| Erros do Claude legíveis | Domínio `upstream` (4 tipos), `llm.classify`, `503` com `code` próprio, mensagens em português compartilhadas no front (`api/llm-errors.ts`) | (este) |
 
 Fluxo real conferido: importação → salvar → vaga real → currículo ajustado sem violações → PDF (com Claude Haiku 5.5).
 
 ### Falta (já decidido, ainda não feito)
 
-- **Erros do Claude legíveis:** saldo insuficiente (400), chave inválida (401) e limite (429) hoje viram `500 internal error`; deveriam ter um `code` próprio e mensagem em português.
 - **Responsabilidade do Owner:** chave só deste projeto, com limite de gasto no Console.
 - `govulncheck` fora do fluxo de verificação.
 - Não testados: Opus/Sonnet ao vivo (só Haiku), a caixa de impressão em navegadores além do Chrome/Edge.
@@ -349,13 +352,14 @@ Fluxo real conferido: importação → salvar → vaga real → currículo ajust
 
 Em ordem do que eu faria primeiro; cada uma passa pelo fluxo acima (teste antes, revisão de segurança).
 
-1. **Erros do Claude com `code`** (`llm_billing`, `llm_auth`, `llm_rate_limited`) — já aconteceu com saldo zerado e a tela só disse "internal error".
-2. **README.md na raiz** — o projeto é open source e quem clona não tem um passo a passo (Postgres, `.env`, chave, rodar). Hoje isso está espalhado no CLAUDE.md.
-3. **CI no GitHub Actions** — `gofmt`, `go vet`, `go test` (com Postgres de serviço), `ng test`, `ng build`, `npm audit`, `govulncheck`. Pega regressão sem depender do WSL.
-4. **Cobertura da vaga** — calcular em Go (sem LLM) quais termos da vaga o ajustado cobre e quais o base não tem; mostra ao Owner o que ele poderia acrescentar *de verdade* ao currículo base.
-5. **Custo por geração** — guardar `usage` (tokens) de cada chamada e mostrar o custo estimado no detalhe da vaga.
-6. **Cache de prompt** — marcar prompt de sistema + currículo com `cache_control`; a nova tentativa e vagas seguidas ficam mais baratas.
-7. **Aviso de alterações não salvas** em `/curriculo` — hoje um rascunho importado se perde ao trocar de página.
-8. **Go servindo o front** (`embed`) — um binário só, mesma origem, CSP do front.
-9. **Carta de apresentação** — mesma ideia do ajuste, com as mesmas regras de "nunca inventa" (precisaria de regras próprias no domínio).
-10. **e2e com Playwright** — o fluxo completo com um Claude falso.
+1. **README.md na raiz** — o projeto é open source e quem clona não tem um passo a passo (Postgres, `.env`, chave, rodar). Hoje isso está espalhado no CLAUDE.md.
+2. **CI no GitHub Actions** — `gofmt`, `go vet`, `go test` (com Postgres de serviço), `ng test`, `ng build`, `npm audit`, `govulncheck`. Pega regressão sem depender do WSL.
+3. **Conferir a chave sem gastar** — `GET /v1/models` da Anthropic é gratuito e já diz se a chave vale; uma rota `GET /api/llm/status` deixaria o front avisar *antes* de enviar a vaga (crédito não aparece aí; esse continua no `llm_no_credit`).
+4. **Chave ausente com `llm_auth`** — hoje, sem `ANTHROPIC_API_KEY` e sem `ant auth login`, o erro do SDK ainda vira `500`; melhor checar na subida da API e avisar no log, e responder `llm_auth`.
+5. **Cobertura da vaga** — calcular em Go (sem LLM) quais termos da vaga o ajustado cobre e quais o base não tem; mostra ao Owner o que ele poderia acrescentar *de verdade* ao currículo base.
+6. **Custo por geração** — guardar `usage` (tokens) de cada chamada e mostrar o custo estimado no detalhe da vaga.
+7. **Cache de prompt** — marcar prompt de sistema + currículo com `cache_control`; a nova tentativa e vagas seguidas ficam mais baratas.
+8. **Aviso de alterações não salvas** em `/curriculo` — hoje um rascunho importado se perde ao trocar de página.
+9. **Go servindo o front** (`embed`) — um binário só, mesma origem, CSP do front.
+10. **Carta de apresentação** — mesma ideia do ajuste, com as mesmas regras de "nunca inventa" (precisaria de regras próprias no domínio).
+11. **e2e com Playwright** — o fluxo completo com um Claude falso.

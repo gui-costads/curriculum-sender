@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ApiError } from '../../api/api.models';
 import { ApiService, apiError } from '../../api/api.service';
+import { llmErrorMessages } from '../../api/llm-errors';
 import { httpUrl } from '../../shared/safe-url';
 
 /** What the Owner reads for each API error code. */
@@ -15,6 +16,7 @@ const errorMessages: Record<NonNullable<ApiError['code']>, string> = {
     'O Claude escreveu fatos que não estão no seu currículo, mesmo na segunda tentativa, então nada foi salvo. Tente de novo; se repetir, revise o currículo base.',
   resume_not_found: 'Você ainda não salvou seu currículo base. Salve-o antes de enviar uma vaga.',
   tailor_failed: 'O Claude não conseguiu gerar o currículo. Tente de novo em instantes.',
+  ...llmErrorMessages,
 };
 
 /**

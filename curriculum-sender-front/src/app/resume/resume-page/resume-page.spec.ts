@@ -261,4 +261,14 @@ describe('ResumePage', () => {
     expect(alert.textContent).toContain('cv.txt');
     expect(one('#name').value).toBe('Ada'); // the editor keeps what it had
   });
+
+  it('explains why Claude is unavailable during an import', async () => {
+    const api = new FakeApi();
+    api.importAnswer = fail(503, { code: 'llm_no_credit', error: 'x' });
+    const { page, choose } = await render(api);
+
+    await choose([new File(['x'], 'cv.pdf')]);
+
+    expect(page.querySelector('[role="alert"]')?.textContent).toContain('créditos');
+  });
 });

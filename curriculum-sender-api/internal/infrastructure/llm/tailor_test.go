@@ -15,6 +15,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/tailoring"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/upstream"
 )
 
 const validAnswer = `{"jobTitle": "Go Developer", "company": "Example", "jobLanguage": "en", "resumeLanguage": "en",
@@ -28,6 +29,7 @@ const validAnswer = `{"jobTitle": "Go Developer", "company": "Example", "jobLang
 // with a message whose text and stop_reason are given.
 type fakeAPI struct {
 	status     int
+	errorBody  string // with status: the error body; "" = a generic api_error
 	text       string
 	stopReason string
 	model      string // the model the adapter is built with; "" = claude-opus-5-5
@@ -46,7 +48,11 @@ func (f *fakeAPI) start(t *testing.T) *Claude {
 		w.Header().Set("Content-Type", "application/json")
 		if f.status != 0 {
 			w.WriteHeader(f.status)
-			_, _ = io.WriteString(w, `{"type": "error", "error": {"type": "api_error", "message": "boom"}}`)
+			body := f.errorBody
+			if body == "" {
+				body = `{"type": "error", "error": {"type": "api_error", "message": "boom"}}`
+			}
+			_, _ = io.WriteString(w, body)
 			return
 		}
 		text, _ := json.Marshal(f.text)
@@ -158,5 +164,19 @@ func TestTailor_Failures(t *testing.T) {
 				t.Errorf("err = %q, want it to mention %q", err, tt.wantMessage)
 			}
 		})
+	}
+}
+
+// The SDK error for a real HTTP answer reaches the caller with its upstream
+// kind, for both ports.
+func TestClaude_UnavailableErrorsHaveAKind(t *testing.T) {
+	credit := &fakeAPI{status: 400, errorBody: `{"type": "error", "error": {"type": "invalid_request_error",
+	  "message": "Your credit balance is too low to access the Anthropic API."}}`}
+	if _, err := credit.start(t).Tailor(context.Background(), sampleRequest(t)); !errors.Is(err, upstream.ErrNoCredit) {
+		t.Errorf("Tailor err = %v, want ErrNoCredit", err)
+	}
+	key := &fakeAPI{status: 401, errorBody: `{"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}}`}
+	if _, err := key.start(t).Convert(context.Background(), sampleDocs()); !errors.Is(err, upstream.ErrAuth) {
+		t.Errorf("Convert err = %v, want ErrAuth", err)
 	}
 }

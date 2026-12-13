@@ -1,3 +1,5 @@
+import { LlmErrorCode } from './llm-errors';
+
 // The API's JSON, mirrored by hand from CLAUDE.md (the single source).
 // Interfaces only describe shapes: they vanish at compile time, so the app
 // trusts the API to send this format (it is our own API, same origin).
@@ -113,7 +115,12 @@ export interface ImportResult {
 
 /** Codes the front branches on; the summary (error) is for people. */
 export type ApiErrorCode =
-  'job_unreadable' | 'job_invalid' | 'fabrication' | 'resume_not_found' | 'tailor_failed';
+  | 'job_unreadable'
+  | 'job_invalid'
+  | 'fabrication'
+  | 'resume_not_found'
+  | 'tailor_failed'
+  | LlmErrorCode;
 
 /** Every API error has this body. */
 export interface ApiError {

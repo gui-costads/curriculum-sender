@@ -9,6 +9,7 @@ import (
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume/resumejson"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/tailoring"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/upstream"
 )
 
 // errorResponse is the body of every error: a summary plus, when there are
@@ -25,6 +26,11 @@ type errorResponse struct {
 // codes, so the domain never needs to know about HTTP.
 func writeDomainError(w http.ResponseWriter, err error) {
 	switch {
+	// Claude unavailable: first, so it wins over the kind of the request
+	// (import, tailoring) it happened in.
+	case errors.Is(err, upstream.ErrUnavailable):
+		writeUpstreamError(w, err)
+
 	case errors.Is(err, resumejson.ErrInvalidJSON):
 		writeError(w, http.StatusBadRequest, "request body is not a valid resume document", details(err))
 	case errors.Is(err, resume.ErrInvalid): // well-formed request, broken business rule
@@ -64,6 +70,33 @@ func writeDomainError(w http.ResponseWriter, err error) {
 		slog.Error("unexpected error", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal error", nil)
 	}
+}
+
+// upstreamCodes: what the Owner has to do differs for each kind, so each
+// gets its own code.
+var upstreamCodes = []struct {
+	kind error
+	code string
+}{
+	{upstream.ErrNoCredit, "llm_no_credit"},
+	{upstream.ErrAuth, "llm_auth"},
+	{upstream.ErrRateLimited, "llm_rate_limited"},
+	{upstream.ErrDown, "llm_unavailable"},
+}
+
+// writeUpstreamError answers 503 Service Unavailable: the request was fine,
+// the service it depends on is not. The upstream message (request ids,
+// account wording) goes to the log only.
+func writeUpstreamError(w http.ResponseWriter, err error) {
+	slog.Warn("LLM service unavailable", "error", err)
+	code, msg := "llm_unavailable", upstream.ErrUnavailable.Error()
+	for _, u := range upstreamCodes {
+		if errors.Is(err, u.kind) {
+			code, msg = u.code, u.kind.Error()
+			break
+		}
+	}
+	writeCodedError(w, http.StatusServiceUnavailable, code, msg, nil)
 }
 
 func writeError(w http.ResponseWriter, status int, msg string, details []string) {

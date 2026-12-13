@@ -9,6 +9,13 @@ export const routes: Routes = [
     title: 'Vagas',
     loadComponent: () => import('./jobs/job-list/job-list').then((m) => m.JobList),
   },
+  // Before vagas/:id: the router takes the first match, so "nova" would
+  // otherwise be read as a job posting id.
+  {
+    path: 'vagas/nova',
+    title: 'Nova vaga',
+    loadComponent: () => import('./jobs/new-job/new-job').then((m) => m.NewJob),
+  },
   {
     path: 'vagas/:id',
     title: 'Vaga',

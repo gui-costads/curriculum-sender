@@ -6,6 +6,7 @@ import { ApiService } from './api/api.service';
 import { routes } from './app.routes';
 import { JobDetail } from './jobs/job-detail/job-detail';
 import { JobList } from './jobs/job-list/job-list';
+import { NewJob } from './jobs/new-job/new-job';
 
 describe('routes', () => {
   let getJobPosting: (id: string) => unknown;
@@ -40,6 +41,12 @@ describe('routes', () => {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/vagas/a1', JobDetail);
     expect(requested).toContain('a1');
+  });
+
+  it('opens the new job form at /vagas/nova (not a job posting with id "nova")', async () => {
+    const harness = await RouterTestingHarness.create();
+    expect(await harness.navigateByUrl('/vagas/nova', NewJob)).toBeInstanceOf(NewJob);
+    expect(requested).not.toContain('nova');
   });
 
   it('sends unknown paths to the job history', async () => {

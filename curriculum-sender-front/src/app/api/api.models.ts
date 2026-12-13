@@ -94,8 +94,24 @@ export interface JobPostingDetail {
   tailoredResumes: TailoredResume[];
 }
 
+/** POST /api/jobs: description = job text pasted by the Owner (optional). */
+export interface CreateJobRequest {
+  url: string;
+  description?: string;
+}
+
+export interface CreateJobResponse {
+  jobPosting: JobPosting;
+  tailoredResume: TailoredResume;
+}
+
+/** Codes the front branches on; the summary (error) is for people. */
+export type ApiErrorCode =
+  'job_unreadable' | 'job_invalid' | 'fabrication' | 'resume_not_found' | 'tailor_failed';
+
 /** Every API error has this body. */
 export interface ApiError {
+  code?: ApiErrorCode;
   error: string;
   details?: string[];
 }

@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { firstValueFrom } from 'rxjs';
-import { ApiService } from './api.service';
+import { ApiService, apiError } from './api.service';
 import { JobPostingDetail, JobPostingList, ResumeVersion } from './api.models';
 
 // HttpTestingController replaces the network: the test sees each request the
@@ -55,5 +55,67 @@ describe('ApiService', () => {
     http.expectOne({ method: 'GET', url: '/api/resume/versions/2' }).flush(body);
 
     expect(await result).toEqual(body);
+  });
+});
+
+describe('ApiService.createJob', () => {
+  let api: ApiService;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    api = TestBed.inject(ApiService);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  it('posts the link as JSON', async () => {
+    const result = firstValueFrom(api.createJob({ url: 'https://jobs.example.com/1' }));
+
+    const req = http.expectOne({ method: 'POST', url: '/api/jobs' });
+    expect(req.request.body).toEqual({ url: 'https://jobs.example.com/1' });
+    req.flush(
+      { jobPosting: { id: 'a1' }, tailoredResume: {} },
+      { status: 201, statusText: 'Created' },
+    );
+
+    expect((await result).jobPosting.id).toBe('a1');
+  });
+
+  it('sends the pasted text only when there is some', () => {
+    api.createJob({ url: 'https://x.example', description: '   ' }).subscribe();
+    expect(http.expectOne('/api/jobs').request.body).toEqual({ url: 'https://x.example' });
+
+    api.createJob({ url: 'https://x.example', description: ' We need Go. ' }).subscribe();
+    expect(http.expectOne('/api/jobs').request.body).toEqual({
+      url: 'https://x.example',
+      description: 'We need Go.',
+    });
+  });
+});
+
+describe('apiError', () => {
+  it('reads the API error body', () => {
+    const err = new HttpErrorResponse({
+      status: 422,
+      error: { code: 'job_unreadable', error: 'could not read', details: ['status 403'] },
+    });
+    expect(apiError(err)).toEqual({
+      code: 'job_unreadable',
+      error: 'could not read',
+      details: ['status 403'],
+    });
+  });
+
+  it('has a generic message when there is no API body (network down, proxy error)', () => {
+    expect(
+      apiError(new HttpErrorResponse({ status: 0, error: new ProgressEvent('error') })),
+    ).toEqual({
+      error: 'A API não respondeu.',
+    });
+    expect(apiError(new Error('boom'))).toEqual({ error: 'A API não respondeu.' });
   });
 });

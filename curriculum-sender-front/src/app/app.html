@@ -1,5 +1,11 @@
 <header>
   <h1><a routerLink="/vagas">Curriculum Sender</a></h1>
+  <nav aria-label="Principal">
+    <a routerLink="/vagas" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"
+      >Vagas</a
+    >
+    <a routerLink="/vagas/nova" routerLinkActive="active">Nova vaga</a>
+  </nav>
 </header>
 <main>
   <router-outlet />

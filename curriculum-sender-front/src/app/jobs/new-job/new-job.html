@@ -1,0 +1,51 @@
+<h2>Nova vaga</h2>
+
+<form novalidate (submit)="send($event)">
+  <label for="url">Link da vaga</label>
+  <input
+    id="url"
+    type="url"
+    autocomplete="off"
+    placeholder="https://..."
+    [formField]="jobForm.url"
+    [attr.aria-invalid]="jobForm.url().touched() && jobForm.url().invalid()"
+    aria-describedby="url-error"
+  />
+  @if (jobForm.url().touched() && jobForm.url().invalid()) {
+    <p id="url-error" class="field-error">
+      @for (e of jobForm.url().errors(); track e.kind) {
+        {{ e.message }}
+      }
+    </p>
+  }
+
+  @if (showDescription()) {
+    <label for="description">Texto da vaga</label>
+    <p class="hint">
+      Cole aqui a descrição completa da vaga. Ela é usada no lugar da leitura do link.
+    </p>
+    <textarea id="description" rows="12" [formField]="jobForm.description"></textarea>
+  } @else {
+    <button type="button" class="paste link" (click)="showDescription.set(true)">
+      Colar o texto da vaga
+    </button>
+  }
+
+  @if (error(); as e) {
+    <div role="alert" class="error">
+      <p>{{ e.message }}</p>
+      @if (e.details.length) {
+        <ul>
+          @for (d of e.details; track $index) {
+            <li>{{ d }}</li>
+          }
+        </ul>
+      }
+    </div>
+  }
+
+  <button type="submit" [disabled]="sending()">Gerar currículo</button>
+  @if (sending()) {
+    <p role="status">Gerando o currículo ajustado… pode levar cerca de um minuto.</p>
+  }
+</form>

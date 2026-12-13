@@ -42,7 +42,7 @@ var (
 // off) is wrapped with failed, the caller's domain error. Network errors,
 // 429 and 5xx are retried by the SDK itself before an error comes back.
 func (c *Claude) ask(ctx context.Context, system string, content []anthropic.BetaContentBlockParamUnion, s schema, failed error) (string, error) {
-	resp, err := c.client.Beta.Messages.New(ctx, anthropic.BetaMessageNewParams{
+	params := anthropic.BetaMessageNewParams{
 		Model:     c.model,
 		MaxTokens: 16000,
 		System:    []anthropic.BetaTextBlockParam{{Text: system}},
@@ -54,11 +54,14 @@ func (c *Claude) ask(ctx context.Context, system string, content []anthropic.Bet
 			// Structured outputs: the answer is guaranteed to match the schema.
 			Format: anthropic.BetaJSONOutputFormatParam{Schema: s},
 		},
+	}
+	if serverFallback(c.model) {
 		// If a safety classifier declines, another model answers in the same
 		// call; its answer still goes through the same checks.
-		Fallbacks: anthropic.BetaFallbacksParamOfDefault(),
-		Betas:     []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01},
-	})
+		params.Fallbacks = anthropic.BetaFallbacksParamOfDefault()
+		params.Betas = []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01}
+	}
+	resp, err := c.client.Beta.Messages.New(ctx, params)
 	if err != nil {
 		return "", fmt.Errorf("calling Claude: %w", err)
 	}

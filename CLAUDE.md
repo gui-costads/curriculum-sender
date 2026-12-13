@@ -112,7 +112,7 @@ O que não dá para verificar mecanicamente (o sentido de uma frase reescrita) �
 ### Adapter do Claude (`infrastructure/llm`)
 - **Saída estruturada** (`output_config.format` com JSON Schema em `prompt.go`): a API garante o formato. Não usamos `tool_choice` forçado — o Claude Opus 5.5 recusa (400).
 - O pedido vai com o currículo no schema do `resumejson` (os índices dos highlights são os que `source` referencia), a vaga e, na nova tentativa, as violações.
-- Modelo `claude-opus-5-5` por padrão (`ANTHROPIC_MODEL` troca), esforço `high` fixo (rewrite com regras rígidas pede mais raciocínio que o padrão `medium`), e **fallback do servidor** ligado (`fallbacks: "default"`): se um classificador de segurança recusar, outro modelo responde na mesma chamada — e passa pela mesma verificação.
+- Modelo `claude-opus-5-5` por padrão (`ANTHROPIC_MODEL` troca), esforço `high` fixo (rewrite com regras rígidas pede mais raciocínio que o padrão `medium`), e **fallback do servidor** ligado (`fallbacks: "default"`): se um classificador de segurança recusar, outro modelo responde na mesma chamada — e passa pela mesma verificação. O fallback só vai para os modelos que o aceitam (`llm/fallback.go`: Opus 5.5/5, Sonnet 5.5, Fable/Mythos 5.1/5.2); o Haiku 5.5 (~40× mais barato) e modelos desconhecidos vão sem ele, e uma recusa vira `tailor_failed`. Modelos mais baratos não arriscam invenção (a verificação é no Go), só a qualidade da reescrita.
 - `prompt.go` é puro (prompt, schema, parse) e tem teste unitário; `tailor.go` só faz a chamada e é testado com `httptest` (tag `integration`).
 
 ### Outras regras de domínio

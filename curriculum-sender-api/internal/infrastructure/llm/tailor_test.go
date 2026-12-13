@@ -30,6 +30,7 @@ type fakeAPI struct {
 	status     int
 	text       string
 	stopReason string
+	model      string // the model the adapter is built with; "" = claude-opus-5-5
 
 	body   map[string]any
 	header http.Header
@@ -55,7 +56,11 @@ func (f *fakeAPI) start(t *testing.T) *Claude {
 		  "usage": {"input_tokens": 10, "output_tokens": 20}}`)
 	}))
 	t.Cleanup(srv.Close)
-	return New("claude-opus-5-5",
+	model := f.model
+	if model == "" {
+		model = "claude-opus-5-5"
+	}
+	return New(model,
 		option.WithBaseURL(srv.URL),
 		option.WithAPIKey("test-key"),
 		option.WithMaxRetries(0),
@@ -94,6 +99,25 @@ func TestTailor_SendsTheRequestWeDesigned(t *testing.T) {
 	messages, _ := json.Marshal(api.body["messages"])
 	if !strings.Contains(string(messages), "Hiring a Go developer in Recife.") {
 		t.Errorf("messages lack the job description: %s", messages)
+	}
+}
+
+func TestTailor_LeavesTheFallbackOutForModelsWithoutIt(t *testing.T) {
+	api := &fakeAPI{text: validAnswer, stopReason: "end_turn", model: "claude-haiku-5-5"}
+	tailor := api.start(t)
+
+	if _, err := tailor.Tailor(context.Background(), sampleRequest(t)); err != nil {
+		t.Fatalf("Tailor: %v", err)
+	}
+
+	if api.body["model"] != "claude-haiku-5-5" {
+		t.Errorf("model = %v", api.body["model"])
+	}
+	if _, ok := api.body["fallbacks"]; ok {
+		t.Errorf("fallbacks = %v, want the field left out", api.body["fallbacks"])
+	}
+	if beta := api.header.Get("anthropic-beta"); strings.Contains(beta, "server-side-fallback") {
+		t.Errorf("anthropic-beta = %q, want no fallback beta", beta)
 	}
 }
 

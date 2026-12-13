@@ -1,0 +1,297 @@
+<h2>Currículo base</h2>
+
+@if (loading()) {
+  <p>Carregando…</p>
+} @else if (savedVersion(); as v) {
+  <p class="meta">
+    Versão {{ v.version }}, salva em {{ v.createdAt | date: 'dd/MM/yyyy HH:mm' }}. Cada vez que você
+    salva, nasce uma versão nova; as antigas continuam guardadas.
+  </p>
+} @else {
+  <p class="meta">Nenhum currículo salvo ainda. Importe seus arquivos ou preencha abaixo.</p>
+}
+
+<section class="import">
+  <h3>Importar de PDF ou DOCX</h3>
+  <p class="hint">
+    Até 5 arquivos de até 10 MiB. O conteúdo de todos vira um rascunho no editor abaixo; nada é
+    salvo até você revisar e clicar em Salvar.
+  </p>
+  <input
+    id="files"
+    type="file"
+    multiple
+    accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    (change)="selectFiles($event)"
+  />
+  <button type="button" class="import secondary" [disabled]="importing()" (click)="importFiles()">
+    Importar
+  </button>
+  @if (importing()) {
+    <p role="status">Lendo os arquivos com o Claude… pode levar cerca de um minuto.</p>
+  }
+</section>
+
+@if (importNotice(); as notice) {
+  <div class="import-notice">
+    <p>
+      <strong>Rascunho importado — nada foi salvo ainda.</strong> Confira cada campo (principalmente
+      as datas) e clique em Salvar.
+    </p>
+    @if (notice.problems.length) {
+      <p>Falta corrigir antes de salvar:</p>
+      <ul>
+        @for (p of notice.problems; track $index) {
+          <li>{{ p }}</li>
+        }
+      </ul>
+    }
+  </div>
+}
+
+<form class="editor" novalidate (submit)="save($event)">
+  <fieldset>
+    <legend>Identificação</legend>
+    <label for="name">Nome</label>
+    <input id="name" [formField]="resumeForm.name" />
+    <app-field-errors [field]="resumeForm.name" />
+
+    <label for="headline">Título</label>
+    <input id="headline" [formField]="resumeForm.headline" />
+
+    <label for="summary">Resumo</label>
+    <textarea id="summary" rows="4" [formField]="resumeForm.summary"></textarea>
+  </fieldset>
+
+  <fieldset>
+    <legend>Contato</legend>
+    <label for="email">E-mail</label>
+    <input id="email" type="email" [formField]="resumeForm.contact.email" />
+    <label for="phone">Telefone</label>
+    <input id="phone" [formField]="resumeForm.contact.phone" />
+    <label for="location">Localização</label>
+    <input id="location" [formField]="resumeForm.contact.location" />
+
+    <p class="sub">Links</p>
+    @for (link of resumeForm.contact.links; track $index; let i = $index) {
+      <div class="row link">
+        <input
+          aria-label="Nome do link"
+          placeholder="GitHub"
+          data-field="label"
+          [formField]="link.label"
+        />
+        <input
+          aria-label="Endereço do link"
+          placeholder="https://..."
+          data-field="url"
+          [formField]="link.url"
+        />
+        <button type="button" class="remove-link link-button" (click)="removeLink(i)">
+          Remover
+        </button>
+        <app-field-errors [field]="link.url" />
+      </div>
+    }
+    <button type="button" class="add-link link-button" (click)="addLink()">+ Link</button>
+  </fieldset>
+
+  <fieldset>
+    <legend>Skills</legend>
+    <p class="hint">
+      Escreva cada skill como quer que apareça: o ajuste só usa skills escritas exatamente assim
+      (ex.: "Go" e "Golang" são diferentes).
+    </p>
+    <div class="skills">
+      @for (skill of resumeForm.skills; track $index; let i = $index) {
+        <span class="skill">
+          <input [attr.aria-label]="'Skill ' + (i + 1)" [formField]="skill" />
+          <button
+            type="button"
+            class="remove-skill link-button"
+            [attr.aria-label]="'Remover skill ' + (i + 1)"
+            (click)="remove('skills', i)"
+          >
+            ×
+          </button>
+        </span>
+      }
+    </div>
+    <button type="button" class="add-skill link-button" (click)="addSkill()">+ Skill</button>
+  </fieldset>
+
+  <fieldset>
+    <legend>Experiência</legend>
+    @for (exp of resumeForm.experiences; track $index; let i = $index) {
+      <div class="experience item">
+        <div class="grid">
+          <label [for]="'exp-' + i + '-company'">Empresa</label>
+          <input [id]="'exp-' + i + '-company'" data-field="company" [formField]="exp.company" />
+          <app-field-errors [field]="exp.company" />
+          <label [for]="'exp-' + i + '-role'">Cargo</label>
+          <input [id]="'exp-' + i + '-role'" data-field="role" [formField]="exp.role" />
+          <app-field-errors [field]="exp.role" />
+          <label [for]="'exp-' + i + '-start'">Início</label>
+          <input
+            [id]="'exp-' + i + '-start'"
+            placeholder="AAAA-MM"
+            inputmode="numeric"
+            data-field="startDate"
+            [formField]="exp.startDate"
+          />
+          <app-field-errors [field]="exp.startDate" />
+          <label [for]="'exp-' + i + '-end'"
+            >Fim <span class="hint">(vazio = emprego atual)</span></label
+          >
+          <input
+            [id]="'exp-' + i + '-end'"
+            placeholder="AAAA-MM"
+            inputmode="numeric"
+            data-field="endDate"
+            [formField]="exp.endDate"
+          />
+          <app-field-errors [field]="exp.endDate" />
+        </div>
+        <p class="sub">Conquistas e responsabilidades</p>
+        @for (h of exp.highlights; track $index; let j = $index) {
+          <div class="highlight row">
+            <textarea
+              rows="2"
+              [attr.aria-label]="'Conquista ' + (j + 1)"
+              [formField]="h"
+            ></textarea>
+            <button
+              type="button"
+              class="remove-highlight link-button"
+              (click)="removeHighlight(i, j)"
+            >
+              Remover
+            </button>
+          </div>
+        }
+        <button type="button" class="add-highlight link-button" (click)="addHighlight(i)">
+          + Conquista
+        </button>
+        <button
+          type="button"
+          class="remove-experience danger-button"
+          (click)="remove('experiences', i)"
+        >
+          Remover experiência
+        </button>
+      </div>
+    }
+    <button type="button" class="add-experience link-button" (click)="addExperience()">
+      + Experiência
+    </button>
+  </fieldset>
+
+  <fieldset>
+    <legend>Formação</legend>
+    @for (ed of resumeForm.education; track $index; let i = $index) {
+      <div class="education item grid">
+        <label [for]="'edu-' + i + '-institution'">Instituição</label>
+        <input
+          [id]="'edu-' + i + '-institution'"
+          data-field="institution"
+          [formField]="ed.institution"
+        />
+        <app-field-errors [field]="ed.institution" />
+        <label [for]="'edu-' + i + '-degree'">Curso</label>
+        <input [id]="'edu-' + i + '-degree'" data-field="degree" [formField]="ed.degree" />
+        <app-field-errors [field]="ed.degree" />
+        <label [for]="'edu-' + i + '-start'">Início</label>
+        <input
+          [id]="'edu-' + i + '-start'"
+          placeholder="AAAA-MM"
+          data-field="startDate"
+          [formField]="ed.startDate"
+        />
+        <app-field-errors [field]="ed.startDate" />
+        <label [for]="'edu-' + i + '-end'">Fim</label>
+        <input
+          [id]="'edu-' + i + '-end'"
+          placeholder="AAAA-MM"
+          data-field="endDate"
+          [formField]="ed.endDate"
+        />
+        <app-field-errors [field]="ed.endDate" />
+        <button
+          type="button"
+          class="remove-education danger-button"
+          (click)="remove('education', i)"
+        >
+          Remover formação
+        </button>
+      </div>
+    }
+    <button type="button" class="add-education link-button" (click)="addEducation()">
+      + Formação
+    </button>
+  </fieldset>
+
+  <fieldset>
+    <legend>Certificações</legend>
+    @for (c of resumeForm.certifications; track $index; let i = $index) {
+      <div class="certification item row">
+        <input
+          aria-label="Certificação"
+          placeholder="Nome"
+          data-field="name"
+          [formField]="c.name"
+        />
+        <input
+          aria-label="Emissor"
+          placeholder="Emissor"
+          data-field="issuer"
+          [formField]="c.issuer"
+        />
+        <input aria-label="Data" placeholder="AAAA-MM" data-field="date" [formField]="c.date" />
+        <button
+          type="button"
+          class="remove-certification link-button"
+          (click)="remove('certifications', i)"
+        >
+          Remover
+        </button>
+        <app-field-errors [field]="c.name" />
+        <app-field-errors [field]="c.date" />
+      </div>
+    }
+    <button type="button" class="add-certification link-button" (click)="addCertification()">
+      + Certificação
+    </button>
+  </fieldset>
+
+  <fieldset>
+    <legend>Idiomas</legend>
+    @for (l of resumeForm.languages; track $index; let i = $index) {
+      <div class="language item row">
+        <input aria-label="Idioma" placeholder="Inglês" data-field="name" [formField]="l.name" />
+        <input aria-label="Nível" placeholder="Fluente" data-field="level" [formField]="l.level" />
+        <button type="button" class="remove-language link-button" (click)="remove('languages', i)">
+          Remover
+        </button>
+      </div>
+    }
+    <button type="button" class="add-language link-button" (click)="addLanguage()">+ Idioma</button>
+  </fieldset>
+
+  @if (problem(); as p) {
+    <div role="alert" class="error">
+      <p>{{ p.message }}</p>
+      @if (p.details.length) {
+        <ul>
+          @for (d of p.details; track $index) {
+            <li>{{ d }}</li>
+          }
+        </ul>
+      }
+    </div>
+  }
+  @if (status(); as s) {
+    <p role="status" class="success">{{ s }}</p>
+  }
+
+  <button type="submit" class="save" [disabled]="saving()">Salvar</button>
+</form>

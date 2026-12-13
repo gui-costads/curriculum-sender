@@ -105,6 +105,12 @@ export interface CreateJobResponse {
   tailoredResume: TailoredResume;
 }
 
+/** POST /api/resume/import: a ResumeDraft (nothing saved) and what it still lacks. */
+export interface ImportResult {
+  resume: Resume;
+  problems: string[];
+}
+
 /** Codes the front branches on; the summary (error) is for people. */
 export type ApiErrorCode =
   'job_unreadable' | 'job_invalid' | 'fabrication' | 'resume_not_found' | 'tailor_failed';

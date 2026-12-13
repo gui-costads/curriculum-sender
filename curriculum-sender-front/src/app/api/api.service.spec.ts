@@ -3,7 +3,7 @@ import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, apiError } from './api.service';
-import { JobPostingDetail, JobPostingList, ResumeVersion } from './api.models';
+import { JobPostingDetail, JobPostingList, Resume, ResumeVersion } from './api.models';
 
 // HttpTestingController replaces the network: the test sees each request the
 // service makes and answers it by hand. No server, no I/O.
@@ -117,5 +117,54 @@ describe('apiError', () => {
       error: 'A API não respondeu.',
     });
     expect(apiError(new Error('boom'))).toEqual({ error: 'A API não respondeu.' });
+  });
+});
+
+describe('ApiService resume', () => {
+  let api: ApiService;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    api = TestBed.inject(ApiService);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  it('gets the active resume', async () => {
+    const result = firstValueFrom(api.getResume());
+    http.expectOne({ method: 'GET', url: '/api/resume' }).flush({ version: 3 });
+    expect((await result).version).toBe(3);
+  });
+
+  it('saves the resume as JSON with PUT', async () => {
+    const resume = { name: 'Ada' } as Resume;
+    const result = firstValueFrom(api.saveResume(resume));
+
+    const req = http.expectOne({ method: 'PUT', url: '/api/resume' });
+    expect(req.request.body).toBe(resume);
+    req.flush({ version: 4 });
+
+    expect((await result).version).toBe(4);
+  });
+
+  // multipart/form-data with one "files" part per file, as the API expects.
+  // The browser sets Content-Type (with the boundary) for FormData itself.
+  it('imports files as multipart form data', async () => {
+    const pdf = new File(['%PDF-1.7'], 'cv.pdf', { type: 'application/pdf' });
+    const docx = new File(['PK'], 'cv.docx');
+    const result = firstValueFrom(api.importResume([pdf, docx]));
+
+    const req = http.expectOne({ method: 'POST', url: '/api/resume/import' });
+    const body = req.request.body as FormData;
+    expect(body).toBeInstanceOf(FormData);
+    expect(body.getAll('files').map((f) => (f as File).name)).toEqual(['cv.pdf', 'cv.docx']);
+    expect(req.request.headers.has('Content-Type')).toBe(false);
+    req.flush({ resume: { name: 'Ada' }, problems: [] });
+
+    expect((await result).resume.name).toBe('Ada');
   });
 });

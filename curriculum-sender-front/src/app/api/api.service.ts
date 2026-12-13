@@ -5,9 +5,11 @@ import {
   ApiError,
   CreateJobRequest,
   CreateJobResponse,
+  ImportResult,
   JobPosting,
   JobPostingDetail,
   JobPostingList,
+  Resume,
   ResumeVersion,
 } from './api.models';
 
@@ -31,6 +33,29 @@ export class ApiService {
   getJobPosting(id: string): Observable<JobPostingDetail> {
     // encodeURIComponent: an id taken from the address bar cannot change the path.
     return this.http.get<JobPostingDetail>(`/api/jobs/${encodeURIComponent(id)}`);
+  }
+
+  /** The active ResumeVersion; 404 (resume_not_found) before the first save. */
+  getResume(): Observable<ResumeVersion> {
+    return this.http.get<ResumeVersion>('/api/resume');
+  }
+
+  /** Every save creates a new, immutable ResumeVersion. */
+  saveResume(resume: Resume): Observable<ResumeVersion> {
+    return this.http.put<ResumeVersion>('/api/resume', resume);
+  }
+
+  /**
+   * Converts PDF/DOCX files into a ResumeDraft; nothing is saved. FormData
+   * makes a multipart body; the browser adds the Content-Type with its
+   * boundary, so it must not be set by hand.
+   */
+  importResume(files: readonly File[]): Observable<ImportResult> {
+    const body = new FormData();
+    for (const file of files) {
+      body.append('files', file, file.name);
+    }
+    return this.http.post<ImportResult>('/api/resume/import', body);
   }
 
   /** Synchronous on the API side: the answer comes when Claude is done (~1 min). */

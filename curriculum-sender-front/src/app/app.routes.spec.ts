@@ -7,6 +7,7 @@ import { routes } from './app.routes';
 import { JobDetail } from './jobs/job-detail/job-detail';
 import { JobList } from './jobs/job-list/job-list';
 import { NewJob } from './jobs/new-job/new-job';
+import { ResumePage } from './resume/resume-page/resume-page';
 
 describe('routes', () => {
   let getJobPosting: (id: string) => unknown;
@@ -25,6 +26,7 @@ describe('routes', () => {
           useValue: {
             listJobPostings: () => NEVER,
             getJobPosting: (id: string) => getJobPosting(id),
+            getResume: () => NEVER,
           },
         },
       ],
@@ -47,6 +49,11 @@ describe('routes', () => {
     const harness = await RouterTestingHarness.create();
     expect(await harness.navigateByUrl('/vagas/nova', NewJob)).toBeInstanceOf(NewJob);
     expect(requested).not.toContain('nova');
+  });
+
+  it('opens the base resume at /curriculo', async () => {
+    const harness = await RouterTestingHarness.create();
+    expect(await harness.navigateByUrl('/curriculo', ResumePage)).toBeInstanceOf(ResumePage);
   });
 
   it('sends unknown paths to the job history', async () => {

@@ -21,5 +21,10 @@ export const routes: Routes = [
     title: 'Vaga',
     loadComponent: () => import('./jobs/job-detail/job-detail').then((m) => m.JobDetail),
   },
+  {
+    path: 'curriculo',
+    title: 'Currículo base',
+    loadComponent: () => import('./resume/resume-page/resume-page').then((m) => m.ResumePage),
+  },
   { path: '**', redirectTo: 'vagas' },
 ];

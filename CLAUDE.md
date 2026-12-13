@@ -315,8 +315,47 @@ Antes de considerar uma tarefa concluída: `gofmt`, `go vet` e `go test ./...` p
 3. Implementar o mínimo para passar.
 4. Refatorar mantendo os testes verdes.
 5. Um commit pequeno por passo coerente.
+6. Ao fechar cada parte: atualizar "Estado do projeto" abaixo e **sempre sugerir novas adições** (com o porquê), mesmo sem pedido — o Owner escolhe; nada é implementado sem o OK dele.
 
-## Decisões em aberto
+## Estado do projeto
 
-- Renderização do currículo ajustado em **DOCX** — só quando for pedido (o PDF já sai pelo navegador).
-- **Estudo futuro:** geração assíncrona (fila + status da geração) como POC de aprendizado. Hoje a geração é síncrona: o `POST /api/jobs` espera o LLM e devolve o resultado.
+Atualizado em 2026-12-12. O detalhe de cada parte está nas seções acima; aqui fica o mapa.
+
+### Feito
+
+| Parte | Como foi implementado | Commits |
+|---|---|---|
+| Currículo base e versões | Domínio `resume` (ResumeVersion imutável), JSON único em `resumejson`, Postgres com migrations embutidas, `PUT/GET /api/resume`, `GET /api/resume/versions/{n}` | a419b05, 134e1c9, 0f3584f |
+| Verificação de invenção | `tailoring.DetectFabrication`: 7 regras no domínio (estrutura, origem dos highlights, números, skills, identidade/idiomas, termos e links da vaga), testadas com mutação | 1e13f3f, a869630 |
+| Leitura da vaga | `job` (link normalizado, UUID), fetcher HTTP com `x/net/html`, limites, guarda contra SSRF, ignora texto escondido | 628ea5f, 87cb71f, a869630 |
+| Ajuste com o Claude | `llm.Claude` (SDK oficial, saída estruturada, esforço `high`, fallback só nos modelos que aceitam, URL fixa da API); `TailoringService` com 1 nova tentativa | bb0fcd7, 492a0ba, a869630 |
+| Histórico de vagas | `tailored_resumes`, `/api/jobs` com `code` estável nos erros | 7b7bd30, 20d1631 |
+| Importação PDF/DOCX | PDF direto ao Claude, DOCX lido em Go (stdlib), rascunho com `problems`, nada salvo | f822b8f |
+| Segurança da API | Só `127.0.0.1`, checagem de `Host`, CSRF da stdlib, cabeçalhos, limites de corpo/tempo | 87cb71f |
+| Front | Angular 22 zoneless: histórico + comparação ajustado × original, nova vaga, editor/importação do currículo, PDF pelo navegador | 448ac37 → 084042f |
+| Segredos no Claude Code | `.claude/settings.json` nega ler/editar `.env` | 299a3ff |
+
+Fluxo real conferido: importação → salvar → vaga real → currículo ajustado sem violações → PDF (com Claude Haiku 5.5).
+
+### Falta (já decidido, ainda não feito)
+
+- **Erros do Claude legíveis:** saldo insuficiente (400), chave inválida (401) e limite (429) hoje viram `500 internal error`; deveriam ter um `code` próprio e mensagem em português.
+- **Responsabilidade do Owner:** chave só deste projeto, com limite de gasto no Console.
+- `govulncheck` fora do fluxo de verificação.
+- Não testados: Opus/Sonnet ao vivo (só Haiku), a caixa de impressão em navegadores além do Chrome/Edge.
+- Fora do escopo por enquanto: acompanhamento de candidatura; DOCX do ajustado; geração assíncrona (estudo futuro).
+
+### Sugestões de novas adições
+
+Em ordem do que eu faria primeiro; cada uma passa pelo fluxo acima (teste antes, revisão de segurança).
+
+1. **Erros do Claude com `code`** (`llm_billing`, `llm_auth`, `llm_rate_limited`) — já aconteceu com saldo zerado e a tela só disse "internal error".
+2. **README.md na raiz** — o projeto é open source e quem clona não tem um passo a passo (Postgres, `.env`, chave, rodar). Hoje isso está espalhado no CLAUDE.md.
+3. **CI no GitHub Actions** — `gofmt`, `go vet`, `go test` (com Postgres de serviço), `ng test`, `ng build`, `npm audit`, `govulncheck`. Pega regressão sem depender do WSL.
+4. **Cobertura da vaga** — calcular em Go (sem LLM) quais termos da vaga o ajustado cobre e quais o base não tem; mostra ao Owner o que ele poderia acrescentar *de verdade* ao currículo base.
+5. **Custo por geração** — guardar `usage` (tokens) de cada chamada e mostrar o custo estimado no detalhe da vaga.
+6. **Cache de prompt** — marcar prompt de sistema + currículo com `cache_control`; a nova tentativa e vagas seguidas ficam mais baratas.
+7. **Aviso de alterações não salvas** em `/curriculo` — hoje um rascunho importado se perde ao trocar de página.
+8. **Go servindo o front** (`embed`) — um binário só, mesma origem, CSP do front.
+9. **Carta de apresentação** — mesma ideia do ajuste, com as mesmas regras de "nunca inventa" (precisaria de regras próprias no domínio).
+10. **e2e com Playwright** — o fluxo completo com um Claude falso.

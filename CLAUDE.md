@@ -337,7 +337,7 @@ Atualizado em 2026-12-12. O detalhe de cada parte está nas seções acima; aqui
 | Segurança da API | Só `127.0.0.1`, checagem de `Host`, CSRF da stdlib, cabeçalhos, limites de corpo/tempo | 87cb71f |
 | Front | Angular 22 zoneless: histórico + comparação ajustado × original, nova vaga, editor/importação do currículo, PDF pelo navegador | 448ac37 → 084042f |
 | Segredos no Claude Code | `.claude/settings.json` nega ler/editar `.env` | 299a3ff |
-| README na raiz | Para quem clona: o que faz, a garantia de "nunca inventa", requisitos e custo, instalação (banco, `.env`, `ant auth login`, API, front), segurança, testes. Detalhes ficam aqui no CLAUDE.md, o README aponta para cá | (este) |
+| README na raiz | Para quem clona: o que faz, a garantia de "nunca inventa", requisitos e custo, instalação (banco, `.env`, `ant auth login`, API, front), segurança, testes. Detalhes ficam aqui no CLAUDE.md, o README aponta para cá | 8614970 |
 | Erros do Claude legíveis | Domínio `upstream` (4 tipos), `llm.classify`, `503` com `code` próprio, mensagens em português compartilhadas no front (`api/llm-errors.ts`) | 4ea5b13 |
 
 Fluxo real conferido: importação → salvar → vaga real → currículo ajustado sem violações → PDF (com Claude Haiku 5.5).

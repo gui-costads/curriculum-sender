@@ -1,0 +1,164 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { Observable, of, throwError } from 'rxjs';
+import { ApiService } from '../../api/api.service';
+import { JobPostingDetail, Resume, ResumeVersion, TailoredContent } from '../../api/api.models';
+import { JobDetail } from './job-detail';
+
+const contact = { email: '', phone: '', location: '', links: [] };
+const base = (summary: string): Resume => ({
+  name: 'Ada',
+  headline: '',
+  summary,
+  contact,
+  skills: [],
+  experiences: [
+    {
+      company: 'Acme',
+      role: 'Dev',
+      startDate: '2022-01',
+      endDate: null,
+      highlights: [`original of ${summary}`],
+    },
+  ],
+  education: [],
+  certifications: [],
+  languages: [],
+});
+const tailoredFrom = (summary: string): TailoredContent => ({
+  ...base(summary),
+  experiences: [
+    {
+      company: 'Acme',
+      role: 'Dev',
+      startDate: '2022-01',
+      endDate: null,
+      highlights: [{ text: `rewritten ${summary}`, source: 0 }],
+    },
+  ],
+});
+
+const detail: JobPostingDetail = {
+  jobPosting: {
+    id: 'a1',
+    url: 'https://jobs.example.com/1',
+    title: 'Backend Go',
+    company: 'Acme',
+    createdAt: '2026-12-10T14:00:00Z',
+  },
+  tailoredResumes: [
+    {
+      id: 't2',
+      resumeVersion: 2,
+      jobDescription: 'We need Go.',
+      createdAt: '2026-12-11T10:00:00Z',
+      resume: tailoredFrom('newest'),
+    },
+    {
+      id: 't1',
+      resumeVersion: 1,
+      jobDescription: 'Old text.',
+      createdAt: '2026-12-10T14:00:00Z',
+      resume: tailoredFrom('oldest'),
+    },
+  ],
+};
+
+class FakeApi {
+  posting: Observable<JobPostingDetail> = of(detail);
+  versionFails = false;
+  requestedIds: string[] = [];
+  requestedVersions: number[] = [];
+
+  getJobPosting(id: string) {
+    this.requestedIds.push(id);
+    return this.posting;
+  }
+
+  getResumeVersion(n: number): Observable<ResumeVersion> {
+    this.requestedVersions.push(n);
+    if (this.versionFails) {
+      return throwError(() => new HttpErrorResponse({ status: 500 }));
+    }
+    return of({ version: n, createdAt: '', resume: base(n === 2 ? 'newest' : 'oldest') });
+  }
+}
+
+async function render(api: FakeApi) {
+  TestBed.configureTestingModule({
+    imports: [JobDetail],
+    providers: [provideRouter([]), { provide: ApiService, useValue: api }],
+  });
+  const fixture = TestBed.createComponent(JobDetail);
+  fixture.componentRef.setInput('id', 'a1'); // the router does this from /vagas/:id
+  await fixture.whenStable();
+  return { fixture, page: fixture.nativeElement as HTMLElement };
+}
+
+describe('JobDetail', () => {
+  it('shows the job posting and its current tailored resume next to the original', async () => {
+    const api = new FakeApi();
+    const { page } = await render(api);
+
+    expect(api.requestedIds).toEqual(['a1']);
+    expect(page.querySelector('h2')?.textContent).toContain('Backend Go');
+    expect(page.textContent).toContain('Acme');
+    const external = page.querySelector<HTMLAnchorElement>('a.external')!;
+    expect(external.getAttribute('href')).toBe('https://jobs.example.com/1');
+    expect(external.getAttribute('rel')).toBe('noopener noreferrer');
+
+    // The most recent tailored resume is the current one, compared with the
+    // version it was made from.
+    expect(api.requestedVersions).toEqual([2]);
+    expect(page.querySelector('.rewritten')?.textContent).toContain('rewritten newest');
+    expect(page.querySelector('.original')?.textContent).toContain('original of newest');
+    expect(page.querySelector('details')?.textContent).toContain('We need Go.');
+  });
+
+  it('switches to an older tailored resume and its own resume version', async () => {
+    const api = new FakeApi();
+    const { fixture, page } = await render(api);
+
+    const buttons = page.querySelectorAll<HTMLButtonElement>('.generations button');
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
+    buttons[1].click();
+    await fixture.whenStable();
+
+    expect(api.requestedVersions).toEqual([2, 1]);
+    expect(page.querySelector('.rewritten')?.textContent).toContain('rewritten oldest');
+    expect(page.querySelector('.original')?.textContent).toContain('original of oldest');
+    expect(page.querySelector('details')?.textContent).toContain('Old text.');
+  });
+
+  it('still shows the tailored resume when the original cannot be loaded', async () => {
+    const api = new FakeApi();
+    api.versionFails = true;
+    const { page } = await render(api);
+
+    expect(page.querySelector('.rewritten')?.textContent).toContain('rewritten newest');
+    expect(page.querySelector('.original')).toBeNull();
+    expect(page.querySelector('[role="status"]')?.textContent).toContain(
+      'Não consegui carregar o currículo original',
+    );
+  });
+
+  it('says when the job posting does not exist', async () => {
+    const api = new FakeApi();
+    api.posting = throwError(() => new HttpErrorResponse({ status: 404 }));
+    const { page } = await render(api);
+
+    expect(page.querySelector('[role="alert"]')?.textContent).toContain('Vaga não encontrada');
+  });
+
+  it('says when the job posting could not be loaded', async () => {
+    const api = new FakeApi();
+    api.posting = throwError(() => new HttpErrorResponse({ status: 500 }));
+    const { page } = await render(api);
+
+    expect(page.querySelector('[role="alert"]')?.textContent).toContain(
+      'Não consegui carregar a vaga',
+    );
+  });
+});

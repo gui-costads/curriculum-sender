@@ -1,0 +1,29 @@
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+li {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.detail {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.meta,
+.external,
+.external-text {
+  font-size: 0.875rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+[role='alert'] {
+  color: var(--danger);
+}

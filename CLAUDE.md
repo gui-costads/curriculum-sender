@@ -211,7 +211,7 @@ Não há login (ADR 0001): quem alcança a API age como o Owner. Por isso a API 
 - **SSRF no fetcher:** só conecta em IP público nas portas 80/443. A checagem fica no `Dialer.Control` (o IP real, depois do DNS, e de novo a cada redirecionamento); sem proxy do ambiente. Bloqueia loopback, redes privadas, link-local (metadados de nuvem), CGNAT, multicast e IPv4 embutido em IPv6. Link bloqueado = "não consegui ler" → o Owner cola o texto.
 - **Limites:** corpo JSON ≤ 1 MiB, upload ≤ 51 MiB, `ReadHeaderTimeout` 5 s, `ReadTimeout` 1 min (sem `WriteTimeout`: o `POST /api/jobs` espera o Claude). DOCX com limite por parte descompactada (zip bomb).
 - **Segredos:** só em variáveis de ambiente/`.env` (ignorado pelo git); a `ANTHROPIC_API_KEY` nunca sai do Go. Arquivos importados não são guardados.
-- **Front:** `package-lock.json` versionado, `npm ci`, `npm audit` a cada fatia, poucas dependências; `.npmrc` com `ignore-scripts=true` (pacotes não rodam scripts na instalação — vetor comum de malware) e `engine-strict=true`; `ng serve` só em `localhost`, com `nosniff`/`DENY`/`no-referrer`; build de produção com `autoCsp` (CSP estrita por hash); proibido `innerHTML`/`bypassSecurityTrust*`; links do currículo/vaga só se `http(s)`, com `rel="noopener noreferrer"`.
+- **Front:** `package-lock.json` versionado, `npm ci`, `npm audit` a cada fatia, poucas dependências; `.npmrc` com `ignore-scripts=true` (pacotes não rodam scripts na instalação — vetor comum de malware) e `engine-strict=true`; `ng serve` só em `localhost`, com `nosniff`/`DENY`/`no-referrer`; build de produção com `autoCsp` (CSP estrita por hash); proibido `innerHTML`/`bypassSecurityTrust*`; links do currículo/vaga só se `http(s)` (`shared/safe-url.ts` → `httpUrl`), com `target="_blank" rel="noopener noreferrer"`; o resto aparece como texto. Ids vindos da URL vão para o path com `encodeURIComponent`.
 
 ## Stack e convenções técnicas
 
@@ -233,11 +233,13 @@ Não há login (ADR 0001): quem alcança a API age como o Owner. Por isso a API 
 
 Angular 22 em `curriculum-sender-front/`, criado com `npx @angular/cli@22 new` (sem CLI global: a versão é a do `package.json`). Requer Node `^24.15` (ou `^22.22.3`/`>=26`).
 
-- **Componentes standalone, sem `zone.js` (zoneless), TypeScript estrito.** Estado em *signals*; RxJS só na fronteira com o `HttpClient`. Sem NgRx.
+- **Componentes standalone, sem `zone.js` (zoneless), TypeScript estrito.** Estado em *signals*; RxJS só na fronteira com o `HttpClient`: `ApiService` (`src/app/api/`, único lugar que conhece as URLs) devolve `Observable`, e as páginas usam `rxResource` (estável na 22) para virar `isLoading()`/`error()`/`value()`. Sem NgRx.
 - **API via proxy do dev server** (`proxy.conf.json`: `/api` → `http://127.0.0.1:8080`): mesma origem para o navegador, sem CORS na API. Depois, o Go poderá servir o build com `embed`.
 - **CSS próprio** com variáveis em `src/styles.css`; sem biblioteca de UI.
-- **Telas, nesta ordem:** histórico de vagas (lista + detalhe com ajustado × original) → nova vaga → currículo base (importação + editor).
-- **Formulários:** Reactive Forms tipados (`FormArray` para as listas), salvo se os Signal Forms estiverem estáveis — comparar antes de decidir.
+- **Telas, nesta ordem:** histórico de vagas (lista + detalhe com ajustado × original) ✅ → nova vaga → currículo base (importação + editor).
+  - Rotas: `/vagas` e `/vagas/:id` (lazy, `:id` chega como `input` via `withComponentInputBinding`); `/` e caminhos desconhecidos vão para `/vagas`.
+  - Detalhe: cada TailoredResume é comparado com a **ResumeVersion usada** (`GET /api/resume/versions/{n}`), highlight a highlight pelo `source` (`jobs/compare.ts`); experiências casam por posição (a verificação de Fabrication garante a ordem). Se o original não carrega, o ajustado aparece mesmo assim.
+- **Formulários:** Reactive Forms tipados (`FormArray` para as listas) ou Signal Forms — **os Signal Forms (`form`) são `@publicApi` na 22**: comparar os dois antes do editor do currículo.
 - **Testes:** Vitest (`ng test`), TDD também no front: serviços com `HttpTestingController`, componentes pelo que aparece na tela. Sem e2e por enquanto.
 - **Tipos da API** escritos à mão em `api.models.ts`, espelhando o JSON deste arquivo.
 - **Interface em português**, código em inglês, sem i18n.

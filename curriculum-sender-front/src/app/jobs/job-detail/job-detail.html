@@ -1,0 +1,66 @@
+<a routerLink="/vagas">← Vagas</a>
+
+@if (detail.isLoading()) {
+  <p>Carregando…</p>
+} @else if (notFound()) {
+  <p role="alert">Vaga não encontrada.</p>
+} @else if (detail.error()) {
+  <p role="alert">Não consegui carregar a vaga. Confira se a API está rodando.</p>
+} @else if (detail.hasValue()) {
+  @let posting = detail.value().jobPosting;
+  @let tailoredResumes = detail.value().tailoredResumes;
+
+  <h2>{{ posting.title || 'Vaga sem título' }}</h2>
+  <p class="meta">
+    @if (posting.company) {
+      {{ posting.company }} ·
+    }
+    @let link = httpUrl(posting.url);
+    @if (link) {
+      <a class="external" [href]="link" target="_blank" rel="noopener noreferrer">{{
+        posting.url
+      }}</a>
+    } @else {
+      <span>{{ posting.url }}</span>
+    }
+  </p>
+
+  @if (tailoredResumes.length > 1) {
+    <nav class="generations" aria-label="Currículos gerados para esta vaga">
+      @for (t of tailoredResumes; track t.id) {
+        <button
+          type="button"
+          [attr.aria-pressed]="$index === selected()"
+          (click)="selected.set($index)"
+        >
+          {{ t.createdAt | date: 'dd/MM/yyyy HH:mm' }}
+          @if ($first) {
+            (atual)
+          }
+        </button>
+      }
+    </nav>
+  }
+
+  @if (current(); as tailored) {
+    <p class="meta">
+      Gerado em {{ tailored.createdAt | date: 'dd/MM/yyyy HH:mm' }} a partir da versão
+      {{ tailored.resumeVersion }} do currículo.
+    </p>
+    @if (original.error()) {
+      <p role="status">
+        Não consegui carregar o currículo original; os textos originais não aparecem.
+      </p>
+    }
+    <app-tailored-view
+      [tailored]="tailored.resume"
+      [original]="original.hasValue() ? original.value().resume : undefined"
+    />
+    <details>
+      <summary>Descrição da vaga usada</summary>
+      <p class="description">{{ tailored.jobDescription }}</p>
+    </details>
+  } @else {
+    <p>Nenhum currículo gerado para esta vaga.</p>
+  }
+}

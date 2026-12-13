@@ -1,0 +1,68 @@
+section {
+  margin-bottom: var(--space-4);
+}
+
+h3,
+h4 {
+  margin: 0 0 var(--space-2);
+}
+
+.headline {
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 0.875rem;
+  margin-left: var(--space-2);
+}
+
+.skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+}
+
+.skills li {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.experience {
+  margin-bottom: var(--space-3);
+}
+
+.highlights {
+  list-style: none;
+  padding: 0;
+}
+
+/* Rewritten text and its original side by side on wide screens. */
+.highlight {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+
+.highlight p {
+  margin: 0;
+}
+
+.original {
+  color: var(--muted);
+}
+
+.label {
+  font-weight: 600;
+}
+
+@media (max-width: 40rem) {
+  .highlight {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,101 @@
+// The API's JSON, mirrored by hand from CLAUDE.md (the single source).
+// Interfaces only describe shapes: they vanish at compile time, so the app
+// trusts the API to send this format (it is our own API, same origin).
+
+export interface Link {
+  label: string;
+  url: string;
+}
+
+export interface Contact {
+  email: string;
+  phone: string;
+  location: string;
+  links: Link[];
+}
+
+/** "YYYY-MM"; endDate null = current job. */
+export interface Experience<H = string> {
+  company: string;
+  role: string;
+  startDate: string;
+  endDate: string | null;
+  highlights: H[];
+}
+
+export interface Education {
+  institution: string;
+  degree: string;
+  startDate: string;
+  endDate: string;
+}
+
+export interface Certification {
+  name: string;
+  issuer: string;
+  date: string;
+}
+
+export interface Language {
+  name: string;
+  level: string;
+}
+
+/** The base resume. H is the highlight type: text, or a TailoredHighlight. */
+export interface Resume<H = string> {
+  name: string;
+  headline: string;
+  summary: string;
+  contact: Contact;
+  skills: string[];
+  experiences: Experience<H>[];
+  education: Education[];
+  certifications: Certification[];
+  languages: Language[];
+}
+
+/** source = index of the original highlight in the same experience. */
+export interface TailoredHighlight {
+  text: string;
+  source: number;
+}
+
+export type TailoredContent = Resume<TailoredHighlight>;
+
+export interface ResumeVersion {
+  version: number;
+  createdAt: string;
+  resume: Resume;
+}
+
+export interface JobPosting {
+  id: string;
+  url: string;
+  title: string;
+  company: string;
+  createdAt: string;
+}
+
+export interface TailoredResume {
+  id: string;
+  resumeVersion: number;
+  jobDescription: string;
+  createdAt: string;
+  resume: TailoredContent;
+}
+
+export interface JobPostingList {
+  jobPostings: JobPosting[];
+}
+
+/** Most recent first: the first tailored resume is the current one. */
+export interface JobPostingDetail {
+  jobPosting: JobPosting;
+  tailoredResumes: TailoredResume[];
+}
+
+/** Every API error has this body. */
+export interface ApiError {
+  error: string;
+  details?: string[];
+}

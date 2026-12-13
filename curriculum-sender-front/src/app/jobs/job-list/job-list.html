@@ -1,0 +1,36 @@
+<h2>Vagas</h2>
+
+@if (postings.isLoading()) {
+  <p>Carregando…</p>
+} @else if (postings.error()) {
+  <p role="alert">Não consegui carregar as vagas. Confira se a API está rodando.</p>
+} @else {
+  @let list = postings.value() ?? [];
+  @if (list.length === 0) {
+    <p>Nenhuma vaga ainda.</p>
+  } @else {
+    <ul>
+      @for (posting of list; track posting.id) {
+        <li>
+          <a class="detail" [routerLink]="['/vagas', posting.id]">{{
+            posting.title || 'Vaga sem título'
+          }}</a>
+          <span class="meta">
+            @if (posting.company) {
+              {{ posting.company }} ·
+            }
+            {{ posting.createdAt | date: 'dd/MM/yyyy' }}
+          </span>
+          @let link = httpUrl(posting.url);
+          @if (link) {
+            <a class="external" [href]="link" target="_blank" rel="noopener noreferrer">{{
+              posting.url
+            }}</a>
+          } @else {
+            <span class="external-text">{{ posting.url }}</span>
+          }
+        </li>
+      }
+    </ul>
+  }
+}

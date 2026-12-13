@@ -26,9 +26,18 @@ type Claude struct {
 // New builds the adapter. Without options the client reads ANTHROPIC_API_KEY
 // (or an `ant auth login` profile); tests pass option.WithBaseURL to point it
 // at a fake server.
+//
+// The base URL is pinned to the official API, ahead of opts: the SDK would
+// otherwise take ANTHROPIC_BASE_URL from the environment, and anything that
+// managed to set it would receive the API key with every request. A test's
+// option.WithBaseURL still wins because it comes later.
 func New(model string, opts ...option.RequestOption) *Claude {
-	return &Claude{client: anthropic.NewClient(opts...), model: model}
+	pinned := append([]option.RequestOption{option.WithBaseURL(OfficialBaseURL)}, opts...)
+	return &Claude{client: anthropic.NewClient(pinned...), model: model}
 }
+
+// OfficialBaseURL is the only address the API key is sent to.
+const OfficialBaseURL = "https://api.anthropic.com/"
 
 // Compile-time checks that *Claude satisfies both ports: Go interfaces are
 // implicit, so these lines are what make a mismatch fail the build here.

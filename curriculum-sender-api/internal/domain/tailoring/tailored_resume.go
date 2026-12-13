@@ -52,7 +52,7 @@ type TailoredResume struct {
 // NewTailoredResume checks the result against the ResumeVersion it came from
 // and keeps a snapshot of the JobDescription that was used.
 func NewTailoredResume(posting job.Posting, version resume.Version, desc job.Description, r Result, now time.Time) (TailoredResume, error) {
-	if err := DetectFabrication(version.Content(), r.Content, r.Translation()); err != nil {
+	if err := DetectFabrication(version.Content(), desc.String(), r.Content, r.Translation()); err != nil {
 		return TailoredResume{}, err
 	}
 	return TailoredResume{

@@ -40,7 +40,7 @@ func extractText(r io.Reader) (string, error) {
 	var walk func(n *html.Node)
 	walk = func(n *html.Node) {
 		if n.Type == html.ElementNode {
-			if skipped[n.DataAtom] {
+			if skipped[n.DataAtom] || hidden(n) {
 				return
 			}
 			if blocks[n.DataAtom] {
@@ -58,6 +58,31 @@ func extractText(r io.Reader) (string, error) {
 	walk(root)
 
 	return tidyLines(b.String()), nil
+}
+
+// hidden reports whether the element is hidden by its own markup: the
+// hidden attribute, aria-hidden="true", or an inline style with
+// display:none / visibility:hidden. Hidden text is where prompt injection
+// hides — the Owner does not see it, Claude would. Text hidden by a
+// stylesheet class cannot be seen without a browser; tailoring's
+// DetectFabrication covers what gets through.
+func hidden(n *html.Node) bool {
+	for _, a := range n.Attr {
+		switch strings.ToLower(a.Key) {
+		case "hidden":
+			return true
+		case "aria-hidden":
+			if strings.EqualFold(strings.TrimSpace(a.Val), "true") {
+				return true
+			}
+		case "style":
+			style := strings.ToLower(strings.Join(strings.Fields(a.Val), ""))
+			if strings.Contains(style, "display:none") || strings.Contains(style, "visibility:hidden") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // tidyLines collapses runs of spaces/tabs inside each line and drops empty lines.

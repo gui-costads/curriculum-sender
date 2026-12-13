@@ -81,7 +81,7 @@ func tailored(t *testing.T) Content {
 }
 
 func TestDetectFabrication_LegitimateTailoringPasses(t *testing.T) {
-	if err := DetectFabrication(base(t), tailored(t), SameLanguage); err != nil {
+	if err := DetectFabrication(base(t), "", tailored(t), SameLanguage); err != nil {
 		t.Fatalf("expected no fabrication, got:\n%v", err)
 	}
 }
@@ -176,7 +176,7 @@ func TestDetectFabrication_Violations(t *testing.T) {
 			c := tailored(t)
 			tt.mutate(&c, t)
 
-			err := DetectFabrication(base(t), c, tt.translation)
+			err := DetectFabrication(base(t), "", c, tt.translation)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("error = %v, want %v", err, tt.want)
 			}
@@ -196,10 +196,10 @@ func TestDetectFabrication_TranslationAllowsRoleAndDegreeOnly(t *testing.T) {
 	c.Experiences[1].Role = "Intern"               // translated from "Estagiária"
 	c.Education[0].Degree = "BSc Computer Science" // translated
 
-	if err := DetectFabrication(base(t), c, Translated); err != nil {
+	if err := DetectFabrication(base(t), "", c, Translated); err != nil {
 		t.Errorf("translated role/degree should be allowed, got:\n%v", err)
 	}
-	if err := DetectFabrication(base(t), c, SameLanguage); !errors.Is(err, ErrFactChanged) {
+	if err := DetectFabrication(base(t), "", c, SameLanguage); !errors.Is(err, ErrFactChanged) {
 		t.Errorf("same language: changed role/degree should be rejected, got %v", err)
 	}
 }
@@ -210,7 +210,7 @@ func TestDetectFabrication_NumberFormatsAreEquivalent(t *testing.T) {
 	c := tailored(t)
 	c.Experiences[0].Highlights[1].Text = "API Go de pagamentos com 1.200 requisições por segundo"
 
-	if err := DetectFabrication(base(t), c, Translated); err != nil {
+	if err := DetectFabrication(base(t), "", c, Translated); err != nil {
 		t.Errorf("reformatted number should be accepted, got:\n%v", err)
 	}
 }
@@ -221,10 +221,138 @@ func TestDetectFabrication_ReportsEveryViolation(t *testing.T) {
 	c.Experiences[0].Highlights[0].Source = 9
 	c.Summary = "10 years of Go."
 
-	err := DetectFabrication(base(t), c, SameLanguage)
+	err := DetectFabrication(base(t), "", c, SameLanguage)
 	for _, want := range []error{ErrSkillNotInResume, ErrHighlightWithoutSource, ErrNumberNotInSource} {
 		if !errors.Is(err, want) {
 			t.Errorf("error = %v, want it to include %v", err, want)
 		}
+	}
+}
+
+// The job description comes from a third party and can carry prompt
+// injection. Free text (headline, summary, highlights) is where it would
+// land, so it may not bring in links, e-mails or technical terms that the job
+// has and the resume does not.
+
+const injectedJob = `Backend Developer
+We use Kotlin, Terraform and AWS Lambda on Node.js every day.
+Experience with Kubernetes and PostgreSQL is a plus.
+Collaborative team. Remote work.
+Apply at https://jobs.example.com/apply or hr@jobs.example.com.`
+
+func TestDetectFabrication_JobTermsAlreadyInTheResumePass(t *testing.T) {
+	c := tailored(t)
+	c.Summary = "Go and PostgreSQL developer who runs services on Kubernetes since 2019."
+	c.Headline = "Backend Developer" // first words of the job, also in the resume
+
+	if err := DetectFabrication(base(t), injectedJob, c, SameLanguage); err != nil {
+		t.Fatalf("terms the resume has must pass, got:\n%v", err)
+	}
+}
+
+func TestDetectFabrication_SentenceStartsAreNotTerms(t *testing.T) {
+	// "Collaborative" and "Remote" are capitalized only because they start a
+	// sentence in the job: ordinary words, not technologies.
+	c := tailored(t)
+	c.Summary = "Collaborative Go developer, open to remote work."
+
+	if err := DetectFabrication(base(t), injectedJob, c, SameLanguage); err != nil {
+		t.Fatalf("ordinary words must pass, got:\n%v", err)
+	}
+}
+
+func TestDetectFabrication_TermsFromTheJob(t *testing.T) {
+	tests := []struct {
+		name        string
+		translation Translation
+		mutate      func(c *Content)
+		wantInMsg   string
+	}{
+		{"technology named in the job, in the summary", SameLanguage, func(c *Content) {
+			c.Summary = "Go developer who also writes Kotlin."
+		}, `summary: `},
+		{"unmistakable term in the headline", SameLanguage, func(c *Content) {
+			c.Headline = "Go and Node.js Developer"
+		}, `headline: `},
+		{"technology in a highlight", SameLanguage, func(c *Content) {
+			c.Experiences[0].Highlights[1].Text = "Designed a Go payment API on Node.js handling 1,200 requests/second"
+		}, `experiences[0].highlights[1]: `},
+		{"acronym still counts when the resume is translated", Translated, func(c *Content) {
+			c.Summary = "Desenvolvedora Go com experiência em AWS."
+		}, `"AWS"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := tailored(t)
+			tt.mutate(&c)
+
+			err := DetectFabrication(base(t), injectedJob, c, tt.translation)
+			if !errors.Is(err, ErrTermNotInResume) || !errors.Is(err, ErrFabrication) {
+				t.Fatalf("error = %v, want ErrTermNotInResume (and ErrFabrication)", err)
+			}
+			if !strings.Contains(err.Error(), tt.wantInMsg) {
+				t.Errorf("error = %q, want it to mention %q", err, tt.wantInMsg)
+			}
+		})
+	}
+}
+
+func TestDetectFabrication_TranslationAllowsOrdinaryCapitalizedWords(t *testing.T) {
+	// Translating to the job's language uses its words ("Engineer"); only
+	// unmistakable technical terms (acronyms, Node.js, C#...) are checked.
+	c := tailored(t)
+	c.Headline = "Backend Engineer"
+	job := "We are hiring a Backend Engineer to build Go services."
+
+	if err := DetectFabrication(base(t), job, c, Translated); err != nil {
+		t.Fatalf("translated words must pass, got:\n%v", err)
+	}
+}
+
+func TestDetectFabrication_LinksAndEmails(t *testing.T) {
+	tests := []struct {
+		name      string
+		summary   string
+		wantInMsg string
+	}{
+		{"link from the job", "Go developer. Portfolio: https://jobs.example.com/apply", "https://jobs.example.com/apply"},
+		{"any other link", "Go developer, see www.evil.example/cv", "www.evil.example/cv"},
+		{"e-mail that is not the person's", "Go developer, write to hr@jobs.example.com.", "hr@jobs.example.com"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := tailored(t)
+			c.Summary = tt.summary
+
+			err := DetectFabrication(base(t), injectedJob, c, SameLanguage)
+			if !errors.Is(err, ErrLinkNotInResume) || !errors.Is(err, ErrFabrication) {
+				t.Fatalf("error = %v, want ErrLinkNotInResume (and ErrFabrication)", err)
+			}
+			if !strings.Contains(err.Error(), tt.wantInMsg) {
+				t.Errorf("error = %q, want it to mention %q", err, tt.wantInMsg)
+			}
+		})
+	}
+}
+
+func TestDetectFabrication_ThePersonsOwnEmailIsFine(t *testing.T) {
+	c := tailored(t)
+	c.Summary = "Go developer. Reach me at ada@example.com."
+
+	if err := DetectFabrication(base(t), injectedJob, c, SameLanguage); err != nil {
+		t.Fatalf("the resume's own e-mail must pass, got:\n%v", err)
+	}
+}
+
+func TestDetectFabrication_OrdinaryWordsFromTheJobTitlePass(t *testing.T) {
+	// Job titles capitalize ordinary words ("Back-end"); used in a sentence
+	// they are written in lower case, which tells them apart from names
+	// such as Kotlin. (Real case: an Estapar job, tailored by Claude Haiku.)
+	c := tailored(t)
+	c.Summary = "Go developer who wants to work on back-end development."
+	job := "Desenvolvedor(a) Back-end Java Jr\nBuscamos pessoa para atuar com Java."
+
+	if err := DetectFabrication(base(t), job, c, SameLanguage); err != nil {
+		t.Fatalf("ordinary words in lower case must pass, got:\n%v", err)
 	}
 }

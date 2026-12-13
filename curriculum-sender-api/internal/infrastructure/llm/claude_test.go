@@ -36,7 +36,7 @@ func TestClaude_TailorsWithoutFabrication(t *testing.T) {
 	}
 	t.Logf("result: %+v", result)
 
-	if err := tailoring.DetectFabrication(req.Resume, result.Content, result.Translation()); err != nil {
+	if err := tailoring.DetectFabrication(req.Resume, req.Job.String(), result.Content, result.Translation()); err != nil {
 		t.Errorf("Claude's answer has fabrication:\n%v", err)
 	}
 }

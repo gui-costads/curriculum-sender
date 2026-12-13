@@ -33,9 +33,12 @@ func fabrication(msg string) error { return domainerr.New(ErrFabrication, msg) }
 // Each message names the exact field ("experiences[0].highlights[1]: ...") so
 // it can be sent back to the LLM when asking it to try again.
 //
+// job is the JobDescription text: free text may not bring in its links or
+// technical terms that the resume does not have (see job_terms.go).
+//
 // What cannot be checked mechanically — whether a rewritten sentence keeps
 // its meaning — is up to the prompt and to the Owner's review.
-func DetectFabrication(base resume.Resume, t Content, translation Translation) error {
+func DetectFabrication(base resume.Resume, job string, t Content, translation Translation) error {
 	d := &detector{}
 
 	d.sameText("name", base.Name, t.Name)
@@ -52,6 +55,15 @@ func DetectFabrication(base resume.Resume, t Content, translation Translation) e
 	d.checkExperiences(base.Experiences, t.Experiences, translation)
 	d.checkEducation(base.Education, t.Education, translation)
 	d.checkCertifications(base.Certifications, t.Certifications)
+
+	free := newFreeTextRules(base, job, translation)
+	d.checkFreeText("headline", t.Headline, free, false)
+	d.checkFreeText("summary", t.Summary, free, true)
+	for i, e := range t.Experiences {
+		for j, h := range e.Highlights {
+			d.checkFreeText(fmt.Sprintf("experiences[%d].highlights[%d]", i, j), h.Text, free, true)
+		}
+	}
 
 	return errors.Join(d.errs...)
 }

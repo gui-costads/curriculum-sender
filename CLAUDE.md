@@ -337,6 +337,7 @@ Atualizado em 2026-12-12. O detalhe de cada parte está nas seções acima; aqui
 | Segurança da API | Só `127.0.0.1`, checagem de `Host`, CSRF da stdlib, cabeçalhos, limites de corpo/tempo | 87cb71f |
 | Front | Angular 22 zoneless: histórico + comparação ajustado × original, nova vaga, editor/importação do currículo, PDF pelo navegador | 448ac37 → 084042f |
 | Segredos no Claude Code | `.claude/settings.json` nega ler/editar `.env` | 299a3ff |
+| Licença | MIT (`LICENSE`, copyright Guilherme Costa), citada no README | (este) |
 | README na raiz | Para quem clona: o que faz, a garantia de "nunca inventa", requisitos e custo, instalação (banco, `.env`, `ant auth login`, API, front), segurança, testes. Detalhes ficam aqui no CLAUDE.md, o README aponta para cá | 8614970 |
 | Erros do Claude legíveis | Domínio `upstream` (4 tipos), `llm.classify`, `503` com `code` próprio, mensagens em português compartilhadas no front (`api/llm-errors.ts`) | 4ea5b13 |
 
@@ -353,15 +354,14 @@ Fluxo real conferido: importação → salvar → vaga real → currículo ajust
 
 Em ordem do que eu faria primeiro; cada uma passa pelo fluxo acima (teste antes, revisão de segurança).
 
-1. **Licença** — sem um arquivo `LICENSE`, ninguém tem permissão legal de usar ou alterar o código, mesmo público; o projeto só é open source de fato com uma (MIT é a mais simples; a escolha é do Owner).
-2. **CI no GitHub Actions** — `gofmt`, `go vet`, `go test` (com Postgres de serviço), `ng test`, `ng build`, `npm audit`, `govulncheck`. Pega regressão sem depender do WSL.
-3. **Conferir a chave sem gastar** — `GET /v1/models` da Anthropic é gratuito e já diz se a chave vale; uma rota `GET /api/llm/status` deixaria o front avisar *antes* de enviar a vaga (crédito não aparece aí; esse continua no `llm_no_credit`).
-4. **Chave ausente com `llm_auth`** — hoje, sem `ANTHROPIC_API_KEY` e sem `ant auth login`, o erro do SDK ainda vira `500`; melhor checar na subida da API e avisar no log, e responder `llm_auth`.
-5. **Cobertura da vaga** — calcular em Go (sem LLM) quais termos da vaga o ajustado cobre e quais o base não tem; mostra ao Owner o que ele poderia acrescentar *de verdade* ao currículo base.
-6. **Custo por geração** — guardar `usage` (tokens) de cada chamada e mostrar o custo estimado no detalhe da vaga.
-7. **Cache de prompt** — marcar prompt de sistema + currículo com `cache_control`; a nova tentativa e vagas seguidas ficam mais baratas.
-8. **Aviso de alterações não salvas** em `/curriculo` — hoje um rascunho importado se perde ao trocar de página.
-9. **Go servindo o front** (`embed`) — um binário só, mesma origem, CSP do front.
-10. **Carta de apresentação** — mesma ideia do ajuste, com as mesmas regras de "nunca inventa" (precisaria de regras próprias no domínio).
-11. **Capturas de tela no README** — mostrar o editor, a comparação ajustado × original e o PDF ajuda quem chega pelo GitHub a entender o projeto em segundos (com um currículo fictício, nunca o real).
-12. **e2e com Playwright** — o fluxo completo com um Claude falso.
+1. **CI no GitHub Actions** — `gofmt`, `go vet`, `go test` (com Postgres de serviço), `ng test`, `ng build`, `npm audit`, `govulncheck`. Pega regressão sem depender do WSL.
+2. **Conferir a chave sem gastar** — `GET /v1/models` da Anthropic é gratuito e já diz se a chave vale; uma rota `GET /api/llm/status` deixaria o front avisar *antes* de enviar a vaga (crédito não aparece aí; esse continua no `llm_no_credit`).
+3. **Chave ausente com `llm_auth`** — hoje, sem `ANTHROPIC_API_KEY` e sem `ant auth login`, o erro do SDK ainda vira `500`; melhor checar na subida da API e avisar no log, e responder `llm_auth`.
+4. **Cobertura da vaga** — calcular em Go (sem LLM) quais termos da vaga o ajustado cobre e quais o base não tem; mostra ao Owner o que ele poderia acrescentar *de verdade* ao currículo base.
+5. **Custo por geração** — guardar `usage` (tokens) de cada chamada e mostrar o custo estimado no detalhe da vaga.
+6. **Cache de prompt** — marcar prompt de sistema + currículo com `cache_control`; a nova tentativa e vagas seguidas ficam mais baratas.
+7. **Aviso de alterações não salvas** em `/curriculo` — hoje um rascunho importado se perde ao trocar de página.
+8. **Go servindo o front** (`embed`) — um binário só, mesma origem, CSP do front.
+9. **Carta de apresentação** — mesma ideia do ajuste, com as mesmas regras de "nunca inventa" (precisaria de regras próprias no domínio).
+10. **Capturas de tela no README** — mostrar o editor, a comparação ajustado × original e o PDF ajuda quem chega pelo GitHub a entender o projeto em segundos (com um currículo fictício, nunca o real).
+11. **e2e com Playwright** — o fluxo completo com um Claude falso.

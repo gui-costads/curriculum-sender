@@ -182,3 +182,9 @@ O projeto também é um laboratório de estudo de Go, Angular, DDD e TDD: todo
 código de produção nasce de um teste, e o [CLAUDE.md](CLAUDE.md) explica o
 porquê de cada escolha. O que já foi feito, o que falta e as próximas ideias
 estão em [CLAUDE.md → Estado do projeto](CLAUDE.md#estado-do-projeto).
+
+## Licença
+
+[MIT](LICENSE): use, altere e distribua à vontade, mantendo o aviso de copyright.
+O software vem sem garantia — inclusive sobre o conteúdo dos currículos gerados,
+que você revisa antes de enviar.

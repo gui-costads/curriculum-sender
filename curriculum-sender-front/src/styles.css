@@ -20,3 +20,32 @@
 body {
   margin: 0;
 }
+
+/* The browser prints its own header and footer (page title, date and time,
+   address, page number) in the page margins. Declaring the page's margin
+   boxes ourselves, empty, replaces them (Chrome/Edge 131+); the margins stay
+   as the document's white border on every page. If an older browser still
+   shows them, untick "Cabeçalhos e rodapés" in the print dialog. */
+@page {
+  size: A4;
+  margin: 14mm 16mm;
+
+  @top-left {
+    content: '';
+  }
+  @top-center {
+    content: '';
+  }
+  @top-right {
+    content: '';
+  }
+  @bottom-left {
+    content: '';
+  }
+  @bottom-center {
+    content: '';
+  }
+  @bottom-right {
+    content: '';
+  }
+}

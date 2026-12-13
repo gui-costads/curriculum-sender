@@ -166,13 +166,14 @@ func TestPostJob_ErrorStatuses(t *testing.T) {
 		wantStatus  int
 		wantError   string // part of the summary
 		wantDetails int
+		wantCode    string // stable, for the front to branch on; "" = no code
 	}{
-		{"unreadable job", fmt.Errorf("%w: status 403", job.ErrUnreadable), http.StatusUnprocessableEntity, "description", 1},
-		{"invalid URL", job.ErrInvalidURL, http.StatusUnprocessableEntity, "job", 1},
-		{"no resume yet", fmt.Errorf("loading the active resume: %w", resume.ErrNotFound), http.StatusNotFound, "resume", 0},
-		{"fabrication after the new attempt", fabrication, http.StatusUnprocessableEntity, "not in your resume", 2},
-		{"tailor failed", fmt.Errorf("%w: answer cut off", tailoring.ErrTailorFailed), http.StatusBadGateway, "generate", 1},
-		{"unexpected", errors.New("connection refused"), http.StatusInternalServerError, "internal", 0},
+		{"unreadable job", fmt.Errorf("%w: status 403", job.ErrUnreadable), http.StatusUnprocessableEntity, "description", 1, "job_unreadable"},
+		{"invalid URL", job.ErrInvalidURL, http.StatusUnprocessableEntity, "job", 1, "job_invalid"},
+		{"no resume yet", fmt.Errorf("loading the active resume: %w", resume.ErrNotFound), http.StatusNotFound, "resume", 0, "resume_not_found"},
+		{"fabrication after the new attempt", fabrication, http.StatusUnprocessableEntity, "not in your resume", 2, "fabrication"},
+		{"tailor failed", fmt.Errorf("%w: answer cut off", tailoring.ErrTailorFailed), http.StatusBadGateway, "generate", 1, "tailor_failed"},
+		{"unexpected", errors.New("connection refused"), http.StatusInternalServerError, "internal", 0, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -183,8 +184,8 @@ func TestPostJob_ErrorStatuses(t *testing.T) {
 				t.Fatalf("status = %d, want %d; body %s", rec.Code, tt.wantStatus, rec.Body)
 			}
 			got := decode[errorBody](t, rec)
-			if !strings.Contains(got.Error, tt.wantError) || len(got.Details) != tt.wantDetails {
-				t.Errorf("body = %+v, want error mentioning %q and %d details", got, tt.wantError, tt.wantDetails)
+			if !strings.Contains(got.Error, tt.wantError) || len(got.Details) != tt.wantDetails || got.Code != tt.wantCode {
+				t.Errorf("body = %+v, want error mentioning %q, %d details and code %q", got, tt.wantError, tt.wantDetails, tt.wantCode)
 			}
 			if strings.Contains(rec.Body.String(), "connection refused") {
 				t.Errorf("internal error leaked to the client: %s", rec.Body)

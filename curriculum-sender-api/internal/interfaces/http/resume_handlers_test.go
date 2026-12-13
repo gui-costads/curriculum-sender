@@ -41,6 +41,7 @@ type versionBody struct {
 }
 
 type errorBody struct {
+	Code    string   `json:"code"`
 	Error   string   `json:"error"`
 	Details []string `json:"details"`
 }

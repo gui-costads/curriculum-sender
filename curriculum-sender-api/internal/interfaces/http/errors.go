@@ -14,6 +14,9 @@ import (
 // errorResponse is the body of every error: a summary plus, when there are
 // several problems, one detail per problem.
 type errorResponse struct {
+	// Code is a stable identifier for the cases a client must tell apart
+	// (the summary is for people and may be reworded). Empty when not needed.
+	Code    string   `json:"code,omitempty"`
 	Error   string   `json:"error"`
 	Details []string `json:"details,omitempty"`
 }
@@ -29,7 +32,7 @@ func writeDomainError(w http.ResponseWriter, err error) {
 	case errors.Is(err, resume.ErrVersionNotFound):
 		writeError(w, http.StatusNotFound, "resume version not found", nil)
 	case errors.Is(err, resume.ErrNotFound):
-		writeError(w, http.StatusNotFound, "no resume saved yet", nil)
+		writeCodedError(w, http.StatusNotFound, "resume_not_found", "no resume saved yet", nil)
 	case errors.Is(err, resume.ErrVersionConflict):
 		writeError(w, http.StatusConflict, "resume was changed at the same time, try again", nil)
 
@@ -45,16 +48,16 @@ func writeDomainError(w http.ResponseWriter, err error) {
 	case errors.Is(err, job.ErrUnreadable):
 		// The request is fine, but the link could not be read: the Owner
 		// sends it again with the job text pasted.
-		writeError(w, http.StatusUnprocessableEntity, `could not read the job from the link; send the job text in "description"`, []string{err.Error()})
+		writeCodedError(w, http.StatusUnprocessableEntity, "job_unreadable", `could not read the job from the link; send the job text in "description"`, []string{err.Error()})
 	case errors.Is(err, job.ErrInvalid):
-		writeError(w, http.StatusUnprocessableEntity, "job is invalid", details(err))
+		writeCodedError(w, http.StatusUnprocessableEntity, "job_invalid", "job is invalid", details(err))
 	case errors.Is(err, job.ErrNotFound):
 		writeError(w, http.StatusNotFound, "job posting not found", nil)
 	case errors.Is(err, tailoring.ErrFabrication):
-		writeError(w, http.StatusUnprocessableEntity, "the tailored resume had facts that are not in your resume, even after a new attempt; nothing was saved", details(err))
+		writeCodedError(w, http.StatusUnprocessableEntity, "fabrication", "the tailored resume had facts that are not in your resume, even after a new attempt; nothing was saved", details(err))
 	case errors.Is(err, tailoring.ErrTailorFailed):
 		// 502 Bad Gateway: the upstream service (Claude) gave an unusable answer.
-		writeError(w, http.StatusBadGateway, "Claude could not generate the tailored resume", []string{err.Error()})
+		writeCodedError(w, http.StatusBadGateway, "tailor_failed", "Claude could not generate the tailored resume", []string{err.Error()})
 	default:
 		// Unknown errors may contain internals (SQL, hosts...): log them, but
 		// send the client only a generic message.
@@ -64,7 +67,11 @@ func writeDomainError(w http.ResponseWriter, err error) {
 }
 
 func writeError(w http.ResponseWriter, status int, msg string, details []string) {
-	writeJSON(w, status, errorResponse{Error: msg, Details: details})
+	writeCodedError(w, status, "", msg, details)
+}
+
+func writeCodedError(w http.ResponseWriter, status int, code, msg string, details []string) {
+	writeJSON(w, status, errorResponse{Code: code, Error: msg, Details: details})
 }
 
 // details splits an error built with errors.Join into one message per error.

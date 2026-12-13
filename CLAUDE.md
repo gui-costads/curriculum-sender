@@ -184,17 +184,18 @@ O domínio não depende de ninguém. Só o `cmd/api` conhece as implementações
 
 `tailoredResume` = `{ id, resumeVersion, jobDescription, createdAt, resume }` (o `resume` no schema do TailoredResume).
 
-**Erros de `/api/jobs`** (corpo sempre `{ "error": "...", "details": [...] }`; o mapeamento fica só em `interfaces/http/errors.go`):
+**Erros de `/api/jobs`** (corpo sempre `{ "code": "...", "error": "...", "details": [...] }`; o mapeamento fica só em `interfaces/http/errors.go`). `error` é para pessoas e pode mudar de redação; `code` é estável e existe só onde o cliente precisa decidir algo — o front decide pelo `code`, nunca pelo texto:
 
-| Situação | Status |
-|---|---|
-| Corpo que não é o JSON esperado (inclui campo desconhecido) | `400` |
-| URL inválida (`job.ErrInvalid`) | `422` |
-| Não consegui ler o link (`job.ErrUnreadable`) — reenviar com `description` | `422` |
-| Fabrication mesmo após a nova tentativa — `details` lista as violações | `422` |
-| Nenhum currículo salvo ainda / vaga inexistente (ID malformado também) | `404` |
-| Resposta do Claude inutilizável (`tailoring.ErrTailorFailed`) | `502` |
-| Qualquer outro (inclui credencial ausente do Claude) | `500`, detalhe só no log |
+| Situação | Status | `code` |
+|---|---|---|
+| Corpo que não é o JSON esperado (inclui campo desconhecido) | `400` | — |
+| URL inválida (`job.ErrInvalid`) | `422` | `job_invalid` |
+| Não consegui ler o link (`job.ErrUnreadable`) — reenviar com `description` | `422` | `job_unreadable` |
+| Fabrication mesmo após a nova tentativa — `details` lista as violações | `422` | `fabrication` |
+| Nenhum currículo salvo ainda | `404` | `resume_not_found` |
+| Vaga inexistente (ID malformado também) | `404` | — |
+| Resposta do Claude inutilizável (`tailoring.ErrTailorFailed`) | `502` | `tailor_failed` |
+| Qualquer outro (inclui credencial ausente do Claude) | `500`, detalhe só no log | — |
 
 Os handlers dependem de interfaces pequenas declaradas no próprio pacote `http` (`ResumeImporter`, `JobTailorer`, `JobReader`), reunidas em `http.Services`: quem consome define a interface; os serviços de `application` a satisfazem implicitamente.
 
@@ -236,9 +237,10 @@ Angular 22 em `curriculum-sender-front/`, criado com `npx @angular/cli@22 new` (
 - **Componentes standalone, sem `zone.js` (zoneless), TypeScript estrito.** Estado em *signals*; RxJS só na fronteira com o `HttpClient`: `ApiService` (`src/app/api/`, único lugar que conhece as URLs) devolve `Observable`, e as páginas usam `rxResource` (estável na 22) para virar `isLoading()`/`error()`/`value()`. Sem NgRx.
 - **API via proxy do dev server** (`proxy.conf.json`: `/api` → `http://127.0.0.1:8080`): mesma origem para o navegador, sem CORS na API. Depois, o Go poderá servir o build com `embed`.
 - **CSS próprio** com variáveis em `src/styles.css`; sem biblioteca de UI.
-- **Telas, nesta ordem:** histórico de vagas (lista + detalhe com ajustado × original) ✅ → nova vaga → currículo base (importação + editor).
+- **Telas, nesta ordem:** histórico de vagas (lista + detalhe com ajustado × original) ✅ → nova vaga ✅ → currículo base (importação + editor).
   - Rotas: `/vagas` e `/vagas/:id` (lazy, `:id` chega como `input` via `withComponentInputBinding`); `/` e caminhos desconhecidos vão para `/vagas`.
   - Detalhe: cada TailoredResume é comparado com a **ResumeVersion usada** (`GET /api/resume/versions/{n}`), highlight a highlight pelo `source` (`jobs/compare.ts`); experiências casam por posição (a verificação de Fabrication garante a ordem). Se o original não carrega, o ajustado aparece mesmo assim.
+  - Nova vaga (`/vagas/nova`, antes de `/vagas/:id` nas rotas): link validado no front com a mesma regra (`httpUrl`); campo de texto colado aparece por botão ou quando a API responde `job_unreadable`; espera com aviso (~1 min) e botão travado para não enviar duas vezes; sucesso leva ao detalhe; cada `code` de erro vira uma mensagem em português, com os `details` listados. Primeiro formulário com **Signal Forms** (`form`, `[formField]`, `submit`) — o atributo `name` é definido pela diretiva (NG8022).
 - **Formulários:** Reactive Forms tipados (`FormArray` para as listas) ou Signal Forms — **os Signal Forms (`form`) são `@publicApi` na 22**: comparar os dois antes do editor do currículo.
 - **Testes:** Vitest (`ng test`), TDD também no front: serviços com `HttpTestingController`, componentes pelo que aparece na tela. Sem e2e por enquanto.
 - **Tipos da API** escritos à mão em `api.models.ts`, espelhando o JSON deste arquivo.

@@ -46,6 +46,7 @@
     <p class="meta">
       Gerado em {{ tailored.createdAt | date: 'dd/MM/yyyy HH:mm' }} a partir da versão
       {{ tailored.resumeVersion }} do currículo.
+      <a class="pdf" [routerLink]="['/vagas', posting.id, 'curriculo', tailored.id]">Baixar PDF</a>
     </p>
     @if (original.error()) {
       <p role="status">

@@ -22,6 +22,11 @@ export const routes: Routes = [
     loadComponent: () => import('./jobs/job-detail/job-detail').then((m) => m.JobDetail),
   },
   {
+    path: 'vagas/:id/curriculo/:tailoredId',
+    title: 'Currículo para impressão',
+    loadComponent: () => import('./jobs/print-resume/print-resume').then((m) => m.PrintResume),
+  },
+  {
     path: 'curriculo',
     title: 'Currículo base',
     loadComponent: () => import('./resume/resume-page/resume-page').then((m) => m.ResumePage),

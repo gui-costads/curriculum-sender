@@ -36,6 +36,18 @@ nav a {
   text-decoration: none;
 }
 
+/* Printing (the resume page's "Baixar PDF"): only the page content. */
+@media print {
+  header {
+    display: none;
+  }
+
+  main {
+    max-width: none;
+    padding: 0;
+  }
+}
+
 nav a.active {
   color: var(--accent);
   font-weight: 600;

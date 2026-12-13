@@ -1,0 +1,111 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.toolbar button {
+  font: inherit;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  background: none;
+  cursor: pointer;
+}
+
+.toolbar button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.toolbar .print {
+  border: 0;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* The document: one column, plain black text, standard headings — what
+   applicant tracking systems read best. */
+.resume {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  color: #000;
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.resume h1 {
+  margin: 0;
+  font-size: 1.75rem;
+}
+
+.headline {
+  margin: var(--space-1) 0;
+  font-size: 1.1rem;
+}
+
+.contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.contact a {
+  color: inherit;
+}
+
+.resume h2 {
+  margin: var(--space-3) 0 var(--space-2);
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid #000;
+  font-size: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.resume p,
+.resume ul {
+  margin: 0 0 var(--space-2);
+}
+
+.resume ul {
+  padding-left: 1.25rem;
+}
+
+.entry-title {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.dates {
+  white-space: nowrap;
+}
+
+.entry {
+  break-inside: avoid;
+}
+
+@media print {
+  .toolbar {
+    display: none;
+  }
+
+  .resume {
+    max-width: none;
+    padding: 0;
+    border: 0;
+  }
+}

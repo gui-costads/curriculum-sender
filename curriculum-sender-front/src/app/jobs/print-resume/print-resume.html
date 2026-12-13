@@ -1,0 +1,128 @@
+<div class="toolbar">
+  <a [routerLink]="['/vagas', id()]">← Voltar para a vaga</a>
+  <span class="langs" role="group" aria-label="Idioma dos títulos">
+    <button
+      type="button"
+      class="lang-pt"
+      [attr.aria-pressed]="lang() === 'pt'"
+      (click)="lang.set('pt')"
+    >
+      Títulos em português
+    </button>
+    <button
+      type="button"
+      class="lang-en"
+      [attr.aria-pressed]="lang() === 'en'"
+      (click)="lang.set('en')"
+    >
+      Títulos em inglês
+    </button>
+  </span>
+  @if (tailored()) {
+    <button type="button" class="print" (click)="print()">Baixar PDF</button>
+    <span class="hint">No diálogo, escolha o destino "Salvar como PDF".</span>
+  }
+</div>
+
+@if (detail.isLoading()) {
+  <p>Carregando…</p>
+} @else if (notFound()) {
+  <p role="alert">Currículo não encontrado.</p>
+} @else if (tailored(); as r) {
+  <article class="resume">
+    <header>
+      <h1>{{ r.name }}</h1>
+      @if (r.headline) {
+        <p class="headline">{{ r.headline }}</p>
+      }
+      <p class="contact">
+        @if (r.contact.email) {
+          <a [href]="'mailto:' + r.contact.email">{{ r.contact.email }}</a>
+        }
+        @if (r.contact.phone) {
+          <span>{{ r.contact.phone }}</span>
+        }
+        @if (r.contact.location) {
+          <span>{{ r.contact.location }}</span>
+        }
+        @for (link of r.contact.links; track $index) {
+          @let href = httpUrl(link.url);
+          @if (href) {
+            <a [href]="href" target="_blank" rel="noopener noreferrer">{{ link.url }}</a>
+          } @else {
+            <span>{{ link.url }}</span>
+          }
+        }
+      </p>
+    </header>
+
+    @if (r.summary) {
+      <section>
+        <h2>{{ text().summary }}</h2>
+        <p>{{ r.summary }}</p>
+      </section>
+    }
+
+    @if (r.experiences.length) {
+      <section>
+        <h2>{{ text().experience }}</h2>
+        @for (e of r.experiences; track $index) {
+          <div class="entry">
+            <p class="entry-title">
+              <strong>{{ e.role }} — {{ e.company }}</strong>
+              <span class="dates">{{ period(e.startDate, e.endDate) }}</span>
+            </p>
+            @if (e.highlights.length) {
+              <ul>
+                @for (h of e.highlights; track $index) {
+                  <li>{{ h.text }}</li>
+                }
+              </ul>
+            }
+          </div>
+        }
+      </section>
+    }
+
+    @if (r.education.length) {
+      <section>
+        <h2>{{ text().education }}</h2>
+        @for (ed of r.education; track $index) {
+          <p class="entry-title">
+            <strong>{{ ed.degree }} — {{ ed.institution }}</strong>
+            <span class="dates">{{ period(ed.startDate, ed.endDate) }}</span>
+          </p>
+        }
+      </section>
+    }
+
+    @if (r.skills.length) {
+      <section>
+        <h2>{{ text().skills }}</h2>
+        <p>{{ r.skills.join(' · ') }}</p>
+      </section>
+    }
+
+    @if (r.certifications.length) {
+      <section>
+        <h2>{{ text().certifications }}</h2>
+        <ul>
+          @for (c of r.certifications; track $index) {
+            <li>{{ certification(c) }}</li>
+          }
+        </ul>
+      </section>
+    }
+
+    @if (r.languages.length) {
+      <section>
+        <h2>{{ text().languages }}</h2>
+        <ul>
+          @for (l of r.languages; track $index) {
+            <li>{{ language(l) }}</li>
+          }
+        </ul>
+      </section>
+    }
+  </article>
+}

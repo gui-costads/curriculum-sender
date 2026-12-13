@@ -132,6 +132,17 @@ describe('JobDetail', () => {
     expect(page.querySelector('details')?.textContent).toContain('Old text.');
   });
 
+  it('links to the printable version of the tailored resume shown', async () => {
+    const { fixture, page } = await render(new FakeApi());
+    const pdf = () => page.querySelector<HTMLAnchorElement>('a.pdf')!;
+    expect(pdf().getAttribute('href')).toBe('/vagas/a1/curriculo/t2');
+
+    page.querySelectorAll<HTMLButtonElement>('.generations button')[1].click();
+    await fixture.whenStable();
+
+    expect(pdf().getAttribute('href')).toBe('/vagas/a1/curriculo/t1');
+  });
+
   it('still shows the tailored resume when the original cannot be loaded', async () => {
     const api = new FakeApi();
     api.versionFails = true;

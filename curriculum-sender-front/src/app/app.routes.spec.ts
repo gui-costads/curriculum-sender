@@ -8,6 +8,7 @@ import { JobDetail } from './jobs/job-detail/job-detail';
 import { JobList } from './jobs/job-list/job-list';
 import { NewJob } from './jobs/new-job/new-job';
 import { ResumePage } from './resume/resume-page/resume-page';
+import { PrintResume } from './jobs/print-resume/print-resume';
 
 describe('routes', () => {
   let getJobPosting: (id: string) => unknown;
@@ -54,6 +55,12 @@ describe('routes', () => {
   it('opens the base resume at /curriculo', async () => {
     const harness = await RouterTestingHarness.create();
     expect(await harness.navigateByUrl('/curriculo', ResumePage)).toBeInstanceOf(ResumePage);
+  });
+
+  it('opens the printable resume at /vagas/:id/curriculo/:tailoredId', async () => {
+    const harness = await RouterTestingHarness.create();
+    const page = await harness.navigateByUrl('/vagas/a1/curriculo/t1', PrintResume);
+    expect(page).toBeInstanceOf(PrintResume);
   });
 
   it('sends unknown paths to the job history', async () => {

@@ -154,6 +154,8 @@ créditos). Por isso, por padrão:
 
 Detalhes e as decisões por trás de cada item: [CLAUDE.md → Segurança](CLAUDE.md#segurança).
 
+Achou uma falha? Avise em particular, como explica o [SECURITY.md](SECURITY.md) — nunca numa issue pública.
+
 ## Testes
 
 ```powershell

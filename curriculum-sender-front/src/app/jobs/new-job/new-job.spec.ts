@@ -14,6 +14,12 @@ class FakeApi {
   requests: CreateJobRequest[] = [];
   answer: Observable<CreateJobResponse> = of({ jobPosting: { id: 'a1' } } as CreateJobResponse);
 
+  llm: Observable<void> = of(undefined);
+
+  checkLlm() {
+    return this.llm;
+  }
+
   createJob(request: CreateJobRequest) {
     this.requests.push(request);
     return this.answer;
@@ -49,6 +55,31 @@ async function render(api: FakeApi) {
 }
 
 describe('NewJob', () => {
+  // Checked when the page opens, so a refused key shows before the Owner
+  // pastes a job and waits a minute for nothing.
+  it('warns at once when Claude cannot be called, but still lets the Owner send', async () => {
+    const api = new FakeApi();
+    api.llm = failWith(503, { code: 'llm_auth', error: 'the LLM service rejected the API key' });
+    const { page } = await render(api);
+
+    expect(page.querySelector('.llm-warning')?.textContent).toContain('recusou a chave');
+    expect(page.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+  });
+
+  it('says it could not check when the error is not a known Claude one', async () => {
+    const api = new FakeApi();
+    api.llm = failWith(500, { error: 'internal error' });
+    const { page } = await render(api);
+
+    expect(page.querySelector('.llm-warning')?.textContent).toContain('Não consegui conferir');
+  });
+
+  it('shows no warning when Claude answers', async () => {
+    const { page } = await render(new FakeApi());
+
+    expect(page.querySelector('.llm-warning')).toBeNull();
+  });
+
   it('sends the link and opens the new job posting', async () => {
     const api = new FakeApi();
     const { type, send } = await render(api);

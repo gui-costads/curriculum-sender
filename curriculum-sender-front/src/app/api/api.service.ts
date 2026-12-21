@@ -26,6 +26,15 @@ export class ApiService {
   // inject() is dependency injection without a constructor parameter.
   private readonly http = inject(HttpClient);
 
+  /**
+   * Whether Claude can be called (key accepted, model known). Free: the API
+   * asks Anthropic about the model and generates nothing. Fails with the
+   * same 503 + code as the routes that call Claude.
+   */
+  checkLlm(): Observable<void> {
+    return this.http.get<unknown>('/api/llm/status').pipe(map(() => undefined));
+  }
+
   listJobPostings(): Observable<JobPosting[]> {
     return this.http.get<JobPostingList>('/api/jobs').pipe(map((body) => body.jobPostings));
   }

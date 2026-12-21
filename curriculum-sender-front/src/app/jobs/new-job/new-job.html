@@ -5,6 +5,10 @@
   tenha escrito — e cada mudança fica comparável com o original.
 </p>
 
+@if (llmWarning(); as warning) {
+  <p role="status" class="notice notice-problem llm-warning">{{ warning }}</p>
+}
+
 <form novalidate (submit)="send($event)">
   <div class="field">
     <label for="url">Link da vaga</label>

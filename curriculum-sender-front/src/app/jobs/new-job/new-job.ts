@@ -1,10 +1,11 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { FormField, form, required, submit, validate } from '@angular/forms/signals';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ApiError } from '../../api/api.models';
 import { ApiService, apiError } from '../../api/api.service';
-import { llmErrorMessages } from '../../api/llm-errors';
+import { llmErrorMessage, llmErrorMessages } from '../../api/llm-errors';
 import { httpUrl } from '../../shared/safe-url';
 import { PageHeader } from '../../shared/ui/page-header';
 import { ProblemBox } from '../../shared/ui/problem-box';
@@ -46,6 +47,21 @@ export class NewJob {
       value() && !httpUrl(value())
         ? { kind: 'httpUrl', message: 'Informe um link http(s) válido.' }
         : undefined,
+    );
+  });
+
+  // Checked once when the page opens: a refused key shows before the Owner
+  // pastes a job and waits a minute for nothing. A warning, not a lock: a
+  // passing "too many requests" must not stop a send.
+  private readonly llmStatus = rxResource({ stream: () => this.api.checkLlm() });
+  protected readonly llmWarning = computed(() => {
+    const err = this.llmStatus.error();
+    if (!err) {
+      return null;
+    }
+    return (
+      llmErrorMessage(apiError(err).code) ??
+      'Não consegui conferir a conexão com o Claude. Veja o log da API antes de enviar.'
     );
   });
 

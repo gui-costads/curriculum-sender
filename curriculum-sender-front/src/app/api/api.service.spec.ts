@@ -21,6 +21,15 @@ describe('ApiService', () => {
 
   afterEach(() => http.verify()); // no unexpected or unanswered requests
 
+  // Free on the API side (no message is generated): proves the key works.
+  it('checks that Claude can be called', async () => {
+    const result = firstValueFrom(api.checkLlm());
+
+    http.expectOne({ method: 'GET', url: '/api/llm/status' }).flush({ status: 'ok' });
+
+    expect(await result).toBeUndefined();
+  });
+
   it('lists job postings', async () => {
     const result = firstValueFrom(api.listJobPostings());
     const body: JobPostingList = { jobPostings: [] };

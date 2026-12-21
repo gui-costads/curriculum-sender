@@ -20,3 +20,8 @@ form {
 .actions p {
   margin: 0;
 }
+
+.llm-warning {
+  max-width: 44rem;
+  margin: 0 0 var(--space-4);
+}

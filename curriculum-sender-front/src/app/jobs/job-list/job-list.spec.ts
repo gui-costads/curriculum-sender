@@ -1,3 +1,4 @@
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Observable, NEVER, of, throwError } from 'rxjs';
@@ -69,6 +70,44 @@ describe('JobList', () => {
     expect(second.querySelector('a.external')).toBeNull();
     expect(second.textContent).toContain('javascript:alert(1)');
     expect(second.querySelector('a.detail')!.textContent).toContain('Vaga sem título');
+  });
+
+  describe('search', () => {
+    const search = async (page: HTMLElement, text: string) => {
+      const input = page.querySelector<HTMLInputElement>('input[type="search"]')!;
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      await TestBed.inject(ApplicationRef).whenStable();
+    };
+    const shown = (page: HTMLElement) =>
+      [...page.querySelectorAll('.ledger li a.detail')].map((a) => a.textContent?.trim());
+
+    it('filters the list as the Owner types', async () => {
+      const page = await render(of(postings));
+
+      await search(page, 'acme');
+
+      expect(shown(page)).toEqual(['Backend Go']);
+    });
+
+    it('says when nothing matches and clears the search', async () => {
+      const page = await render(of(postings));
+      await search(page, 'kotlin');
+
+      expect(page.querySelector('.ledger')).toBeNull();
+      expect(page.textContent).toContain('Nenhuma vaga encontrada');
+
+      page.querySelector<HTMLButtonElement>('button.clear-search')!.click();
+      await TestBed.inject(ApplicationRef).whenStable();
+      expect(shown(page)).toHaveLength(2);
+      expect(page.querySelector<HTMLInputElement>('input[type="search"]')!.value).toBe('');
+    });
+
+    it('has no search field while there is no job', async () => {
+      const page = await render(of([]));
+
+      expect(page.querySelector('input[type="search"]')).toBeNull();
+    });
   });
 
   it('says when there is no job yet', async () => {

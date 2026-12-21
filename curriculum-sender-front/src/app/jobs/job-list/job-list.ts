@@ -1,11 +1,12 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../api/api.service';
 import { ExternalLink } from '../../shared/ui/external-link';
 import { PageHeader } from '../../shared/ui/page-header';
 import { ProblemBox } from '../../shared/ui/problem-box';
+import { searchPostings } from '../search';
 
 /** The history: every job posting sent, most recent first. */
 @Component({
@@ -20,4 +21,14 @@ export class JobList {
   // rxResource turns the Observable into signals: isLoading(), error() and
   // value() update by themselves, and the template re-renders when they change.
   protected readonly postings = rxResource({ stream: () => this.api.listJobPostings() });
+
+  // A single text field: a plain signal is enough (no form needed).
+  protected readonly query = signal('');
+  protected readonly found = computed(() =>
+    searchPostings(this.postings.value() ?? [], this.query()),
+  );
+
+  protected onSearch(event: Event) {
+    this.query.set((event.target as HTMLInputElement).value);
+  }
 }

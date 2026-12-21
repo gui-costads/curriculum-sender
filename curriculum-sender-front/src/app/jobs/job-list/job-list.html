@@ -13,23 +13,46 @@
       Nenhuma vaga ainda. Envie o link de uma vaga e o currículo base é ajustado para ela.
     </p>
   } @else {
-    <ol class="ledger">
-      @for (posting of list; track posting.id) {
-        <li>
-          <time class="date" [attr.datetime]="posting.createdAt">{{
-            posting.createdAt | date: 'dd/MM/yyyy'
-          }}</time>
-          <div class="entry">
-            <a class="detail" [routerLink]="['/vagas', posting.id]">{{
-              posting.title || 'Vaga sem título'
-            }}</a>
-            @if (posting.company) {
-              <span class="company">{{ posting.company }}</span>
-            }
-            <app-external-link class="meta" [url]="posting.url" />
-          </div>
-        </li>
+    <div class="search">
+      <label class="field">
+        <span>Buscar</span>
+        <input
+          type="search"
+          placeholder="Empresa, título ou site"
+          [value]="query()"
+          (input)="onSearch($event)"
+        />
+      </label>
+      @if (query()) {
+        <p class="meta" role="status">{{ found().length }} de {{ list.length }}</p>
       }
-    </ol>
+    </div>
+    @if (found().length === 0) {
+      <p class="lede">
+        Nenhuma vaga encontrada para “{{ query() }}”.
+        <button type="button" class="btn-quiet clear-search" (click)="query.set('')">
+          Limpar busca
+        </button>
+      </p>
+    } @else {
+      <ol class="ledger">
+        @for (posting of found(); track posting.id) {
+          <li>
+            <time class="date" [attr.datetime]="posting.createdAt">{{
+              posting.createdAt | date: 'dd/MM/yyyy'
+            }}</time>
+            <div class="entry">
+              <a class="detail" [routerLink]="['/vagas', posting.id]">{{
+                posting.title || 'Vaga sem título'
+              }}</a>
+              @if (posting.company) {
+                <span class="company">{{ posting.company }}</span>
+              }
+              <app-external-link class="meta" [url]="posting.url" />
+            </div>
+          </li>
+        }
+      </ol>
+    }
   }
 }

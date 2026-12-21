@@ -59,13 +59,19 @@ func writeDomainError(w http.ResponseWriter, err error) {
 		writeCodedError(w, http.StatusUnprocessableEntity, "job_invalid", "job is invalid", details(err))
 	case errors.Is(err, job.ErrNotFound):
 		writeError(w, http.StatusNotFound, "job posting not found", nil)
+	case errors.Is(err, tailoring.ErrNotFound):
+		writeError(w, http.StatusNotFound, "tailored resume not found", nil)
 	case errors.Is(err, tailoring.ErrFabrication):
-		writeCodedError(w, http.StatusUnprocessableEntity, "fabrication", "the tailored resume had facts that are not in your resume, even after a new attempt; nothing was saved", details(err))
+		// Same code for the tailored resume and the cover letter: the front
+		// already says which one it asked for.
+		writeCodedError(w, http.StatusUnprocessableEntity, "fabrication", "the result had facts that are not in your resume, even after a new attempt; nothing was saved", details(err))
 	case errors.Is(err, tailoring.ErrInvalidIgnoredTerms):
 		writeError(w, http.StatusUnprocessableEntity, "ignored terms are invalid", details(err))
 	case errors.Is(err, tailoring.ErrTailorFailed):
 		// 502 Bad Gateway: the upstream service (Claude) gave an unusable answer.
 		writeCodedError(w, http.StatusBadGateway, "tailor_failed", "Claude could not generate the tailored resume", []string{err.Error()})
+	case errors.Is(err, tailoring.ErrLetterFailed):
+		writeCodedError(w, http.StatusBadGateway, "letter_failed", "Claude could not write the cover letter", []string{err.Error()})
 	default:
 		// Unknown errors may contain internals (SQL, hosts...): log them, but
 		// send the client only a generic message.

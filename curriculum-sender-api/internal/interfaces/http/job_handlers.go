@@ -56,6 +56,8 @@ type tailoredResponse struct {
 	Coverage *coverageResponse `json:"coverage,omitempty"`
 	// Absent for tailored resumes saved before usage was recorded.
 	Usage *usageResponse `json:"usage,omitempty"`
+	// Only in GET /api/jobs/{id}: the latest cover letter, when there is one.
+	CoverLetter *letterResponse `json:"coverLetter,omitempty"`
 }
 
 // usageResponse: tokens and the estimated cost in millionths of a dollar
@@ -148,6 +150,9 @@ func (h jobHandlers) get(w http.ResponseWriter, r *http.Request) {
 		}
 		if c, ok := detail.Coverage[t.ID()]; ok {
 			tr.Coverage = toCoverageResponse(c)
+		}
+		if c, ok := detail.Letters[t.ID()]; ok {
+			tr.CoverLetter = toLetterResponse(c)
 		}
 		tailored = append(tailored, tr)
 	}

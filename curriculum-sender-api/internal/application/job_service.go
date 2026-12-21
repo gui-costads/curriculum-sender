@@ -16,10 +16,11 @@ type JobService struct {
 	tailored tailoring.Repository
 	resumes  resume.Repository // the ResumeVersions, for each tailored resume's coverage
 	ignored  tailoring.IgnoredTermsRepository
+	letters  tailoring.CoverLetterRepository
 }
 
-func NewJobService(jobs job.Repository, tailored tailoring.Repository, resumes resume.Repository, ignored tailoring.IgnoredTermsRepository) *JobService {
-	return &JobService{jobs: jobs, tailored: tailored, resumes: resumes, ignored: ignored}
+func NewJobService(jobs job.Repository, tailored tailoring.Repository, resumes resume.Repository, ignored tailoring.IgnoredTermsRepository, letters tailoring.CoverLetterRepository) *JobService {
+	return &JobService{jobs: jobs, tailored: tailored, resumes: resumes, ignored: ignored, letters: letters}
 }
 
 // JobPostingDetail is a JobPosting with its TailoredResumes, most recent
@@ -31,6 +32,9 @@ type JobPostingDetail struct {
 	// every read, never stored: it derives from data that is, so a better
 	// calculation also applies to old tailored resumes.
 	Coverage map[tailoring.ID]tailoring.Coverage
+	// Letters is the latest CoverLetter of each tailored resume that has
+	// one, by the tailored resume's id.
+	Letters map[tailoring.ID]tailoring.CoverLetter
 }
 
 // ListJobPostings returns every JobPosting, most recent first.
@@ -58,7 +62,15 @@ func (s *JobService) GetJobPosting(ctx context.Context, rawID string) (JobPostin
 	if err != nil {
 		return JobPostingDetail{}, err
 	}
-	return JobPostingDetail{Posting: posting, Tailored: tailored, Coverage: coverage}, nil
+	ids := make([]tailoring.ID, len(tailored))
+	for i, t := range tailored {
+		ids[i] = t.ID()
+	}
+	letters, err := s.letters.LatestByTailoredResumes(ctx, ids)
+	if err != nil {
+		return JobPostingDetail{}, err
+	}
+	return JobPostingDetail{Posting: posting, Tailored: tailored, Coverage: coverage, Letters: letters}, nil
 }
 
 // coverage compares each tailored resume with the ResumeVersion it was made

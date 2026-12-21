@@ -42,6 +42,7 @@ func (u Usage) Add(o Usage) Usage {
 type MonthlyTotal struct {
 	Month                     string // YYYY-MM
 	Generations, Imports      int
+	CoverLetters              int
 	InputTokens, OutputTokens int64
 	CostMicroUSD              int64 // sum of the known costs
 	// UnknownCost counts the entries whose cost is not in CostMicroUSD: an

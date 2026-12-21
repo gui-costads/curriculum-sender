@@ -82,12 +82,14 @@ func run() error {
 		claude, tailoredRepo, time.Now,
 	)
 	usageRepo := postgres.NewUsageRepository(db)
-	jobs := application.NewJobService(jobRepo, tailoredRepo, resumeRepo, postgres.NewIgnoredTermsRepository(db))
+	letterRepo := postgres.NewCoverLetterRepository(db)
+	jobs := application.NewJobService(jobRepo, tailoredRepo, resumeRepo, postgres.NewIgnoredTermsRepository(db), letterRepo)
+	letters := application.NewCoverLetterService(jobRepo, tailoredRepo, resumeRepo, claude, letterRepo, time.Now)
 	// docx.Text is a plain function: it is the dependency itself.
 	importer := application.NewImportService(claude, docx.Text, usageRepo, time.Now)
 
 	srv := newServer(addr, api.NewRouter(
-		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude, Ignored: jobs, Usage: application.NewUsageService(usageRepo)},
+		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude, Ignored: jobs, Usage: application.NewUsageService(usageRepo), Letters: letters},
 		// The front built into the binary (npm run build:api), same origin.
 		api.Config{AllowedHosts: allowedHosts, Front: web.New(web.Built())},
 	))

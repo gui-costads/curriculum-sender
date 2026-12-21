@@ -11,7 +11,6 @@ import (
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/job"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume/resumejson"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/tailoring"
-	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 )
 
 // TailoredResumeRepository implements tailoring.Repository on the
@@ -29,18 +28,7 @@ func (r *TailoredResumeRepository) Save(ctx context.Context, t tailoring.Tailore
 	if err != nil {
 		return fmt.Errorf("encoding tailored resume %s: %w", t.ID(), err)
 	}
-	// nil pointers become NULL: no usage recorded, or an unknown cost.
-	var (
-		model         *string
-		input, output *int64
-		costMicroUSD  *int64
-	)
-	if u, ok := t.Usage(); ok {
-		model, input, output = &u.Model, &u.InputTokens, &u.OutputTokens
-		if u.CostKnown {
-			costMicroUSD = &u.CostMicroUSD
-		}
-	}
+	model, input, output, costMicroUSD := usageColumns(t.Usage())
 	_, err = r.db.Exec(ctx,
 		`INSERT INTO tailored_resumes (id, job_posting_id, resume_version, job_description, content, created_at,
 		                               usage_model, input_tokens, output_tokens, cost_micro_usd)
@@ -83,14 +71,10 @@ func (r *TailoredResumeRepository) ListByPosting(ctx context.Context, postingID 
 			return tailoring.TailoredResume{}, fmt.Errorf("decoding tailored resume %s: %w", id, err)
 		}
 		tr, err := tailoring.RestoreTailoredResume(id, posting, version, description, c, createdAt.UTC())
-		if err != nil || model == nil || input == nil || output == nil {
+		if err != nil {
 			return tr, err
 		}
-		u := usage.Usage{Model: *model, InputTokens: *input, OutputTokens: *output}
-		if cost != nil {
-			u.CostMicroUSD, u.CostKnown = *cost, true
-		}
-		return tr.WithUsage(u), nil
+		return tr.WithUsage(usageFromColumns(model, input, output, cost)), nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listing tailored resumes: %w", err)

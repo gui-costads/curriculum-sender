@@ -67,3 +67,6 @@ type CoverLetterRepository interface {
 	// TailoredResume that has one, keyed by its ID.
 	LatestByTailoredResumes(ctx context.Context, ids []ID) (map[ID]CoverLetter, error)
 }
+
+// ErrNotFound means the JobPosting has no TailoredResume with that id.
+var ErrNotFound = errors.New("tailored resume not found")

@@ -11,6 +11,7 @@ import (
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/job"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/tailoring"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/memory"
 )
 
@@ -28,7 +29,7 @@ func TestListJobPostings(t *testing.T) {
 		postingFor(t, "https://jobs.example.com/2", fixedNow),
 		postingFor(t, "https://jobs.example.com/1", fixedNow.Add(-time.Hour)),
 	}}
-	svc := NewJobService(jobs, &fakeTailored{}, memory.NewResumeRepository(), &fakeIgnored{})
+	svc := NewJobService(jobs, &fakeTailored{}, memory.NewResumeRepository(), &fakeIgnored{}, &fakeLetters{})
 
 	got, err := svc.ListJobPostings(context.Background())
 	if err != nil || len(got) != 2 || got[0].ID() != jobs.listed[0].ID() {
@@ -44,7 +45,7 @@ func TestGetJobPosting_WithItsTailoredResumes(t *testing.T) {
 	}
 	jobs := &fakeJobs{byURL: map[string]job.Posting{p.URL().String(): p}}
 	tailored := &fakeTailored{saved: []tailoring.TailoredResume{tr}}
-	svc := NewJobService(jobs, tailored, resumesWithVersion1(t), &fakeIgnored{})
+	svc := NewJobService(jobs, tailored, resumesWithVersion1(t), &fakeIgnored{}, &fakeLetters{})
 
 	// Upper case: the id is normalized before the lookup.
 	got, err := svc.GetJobPosting(context.Background(), strings.ToUpper(string(p.ID())))
@@ -67,6 +68,36 @@ func TestGetJobPosting_WithItsTailoredResumes(t *testing.T) {
 
 // A ResumeVersion is never deleted: if the one a tailored resume used is
 // missing, the storage is broken, and the error says so.
+// Each tailored resume comes with its latest cover letter, when it has one.
+func TestGetJobPosting_WithCoverLetters(t *testing.T) {
+	p := postingFor(t, "https://jobs.example.com/1", fixedNow)
+	withLetter, err := tailoring.RestoreTailoredResume("6f1c3e1a-0000-4000-8000-000000000001", string(p.ID()), 1, "We use Go.", honest().Content, fixedNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	without, err := tailoring.RestoreTailoredResume("6f1c3e1a-0000-4000-8000-000000000002", string(p.ID()), 1, "We use Go.", honest().Content, fixedNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	letter, err := tailoring.RestoreCoverLetter("6f1c3e1a-0000-4000-8000-0000000000c1", string(withLetter.ID()), []tailoring.Paragraph{{Text: "Hello."}}, fixedNow, usage.Usage{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs := &fakeJobs{byURL: map[string]job.Posting{p.URL().String(): p}}
+	svc := NewJobService(jobs, &fakeTailored{saved: []tailoring.TailoredResume{withLetter, without}}, resumesWithVersion1(t), &fakeIgnored{}, &fakeLetters{saved: []tailoring.CoverLetter{letter}})
+
+	got, err := svc.GetJobPosting(context.Background(), string(p.ID()))
+	if err != nil {
+		t.Fatalf("GetJobPosting: %v", err)
+	}
+	if c, ok := got.Letters[withLetter.ID()]; !ok || c.ID() != letter.ID() {
+		t.Errorf("letters = %+v, want the first tailored resume's", got.Letters)
+	}
+	if _, ok := got.Letters[without.ID()]; ok {
+		t.Errorf("letters = %+v, want none for the second", got.Letters)
+	}
+}
+
 func TestGetJobPosting_ResumeVersionMissing(t *testing.T) {
 	p := postingFor(t, "https://jobs.example.com/1", fixedNow)
 	tr, err := tailoring.RestoreTailoredResume("6f1c3e1a-0000-4000-8000-000000000001", string(p.ID()), 7, "We use Go.", honest().Content, fixedNow)
@@ -74,7 +105,7 @@ func TestGetJobPosting_ResumeVersionMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 	jobs := &fakeJobs{byURL: map[string]job.Posting{p.URL().String(): p}}
-	svc := NewJobService(jobs, &fakeTailored{saved: []tailoring.TailoredResume{tr}}, resumesWithVersion1(t), &fakeIgnored{})
+	svc := NewJobService(jobs, &fakeTailored{saved: []tailoring.TailoredResume{tr}}, resumesWithVersion1(t), &fakeIgnored{}, &fakeLetters{})
 
 	if _, err := svc.GetJobPosting(context.Background(), string(p.ID())); !errors.Is(err, resume.ErrVersionNotFound) {
 		t.Errorf("err = %v, want ErrVersionNotFound", err)
@@ -102,7 +133,7 @@ func TestGetJobPosting_NotFound(t *testing.T) {
 	for name, id := range tests {
 		t.Run(name, func(t *testing.T) {
 			tailored := &fakeTailored{}
-			svc := NewJobService(&fakeJobs{byURL: map[string]job.Posting{}}, tailored, memory.NewResumeRepository(), &fakeIgnored{})
+			svc := NewJobService(&fakeJobs{byURL: map[string]job.Posting{}}, tailored, memory.NewResumeRepository(), &fakeIgnored{}, &fakeLetters{})
 
 			_, err := svc.GetJobPosting(context.Background(), id)
 			if !errors.Is(err, job.ErrNotFound) {
@@ -136,7 +167,7 @@ func TestGetJobPosting_CoverageWithoutIgnoredTerms(t *testing.T) {
 	}
 	ignored, _ := tailoring.NewIgnoredTerms([]string{"aws"})
 	jobs := &fakeJobs{byURL: map[string]job.Posting{p.URL().String(): p}}
-	svc := NewJobService(jobs, &fakeTailored{saved: []tailoring.TailoredResume{tr}}, resumesWithVersion1(t), &fakeIgnored{list: ignored})
+	svc := NewJobService(jobs, &fakeTailored{saved: []tailoring.TailoredResume{tr}}, resumesWithVersion1(t), &fakeIgnored{list: ignored}, &fakeLetters{})
 
 	got, err := svc.GetJobPosting(context.Background(), string(p.ID()))
 	if err != nil {
@@ -149,7 +180,7 @@ func TestGetJobPosting_CoverageWithoutIgnoredTerms(t *testing.T) {
 
 func TestSaveIgnoredTerms(t *testing.T) {
 	repo := &fakeIgnored{}
-	svc := NewJobService(&fakeJobs{}, &fakeTailored{}, memory.NewResumeRepository(), repo)
+	svc := NewJobService(&fakeJobs{}, &fakeTailored{}, memory.NewResumeRepository(), repo, &fakeLetters{})
 
 	saved, err := svc.SaveIgnoredTerms(context.Background(), []string{"Linkedin", " linkedin", "Estapar"})
 	if err != nil {
@@ -167,7 +198,7 @@ func TestSaveIgnoredTerms(t *testing.T) {
 
 func TestSaveIgnoredTerms_InvalidIsNotStored(t *testing.T) {
 	repo := &fakeIgnored{}
-	svc := NewJobService(&fakeJobs{}, &fakeTailored{}, memory.NewResumeRepository(), repo)
+	svc := NewJobService(&fakeJobs{}, &fakeTailored{}, memory.NewResumeRepository(), repo, &fakeLetters{})
 
 	_, err := svc.SaveIgnoredTerms(context.Background(), []string{strings.Repeat("a", 101)})
 

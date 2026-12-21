@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -103,7 +104,7 @@ func (c CoverLetter) Usage() (u usage.Usage, ok bool) { return c.usage, c.usage 
 func cloneParagraphs(ps []Paragraph) []Paragraph {
 	out := make([]Paragraph, len(ps))
 	for i, p := range ps {
-		out[i] = Paragraph{Text: p.Text, Sources: append([]HighlightRef(nil), p.Sources...)}
+		out[i] = Paragraph{Text: p.Text, Sources: slices.Clone(p.Sources)} // keeps [] as [] and nil as nil
 	}
 	return out
 }

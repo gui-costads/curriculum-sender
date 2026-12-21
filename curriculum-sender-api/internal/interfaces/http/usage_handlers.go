@@ -22,6 +22,7 @@ type monthResponse struct {
 	Month        string `json:"month"` // YYYY-MM, UTC
 	Generations  int    `json:"generations"`
 	Imports      int    `json:"imports"`
+	CoverLetters int    `json:"coverLetters"`
 	InputTokens  int64  `json:"inputTokens"`
 	OutputTokens int64  `json:"outputTokens"`
 	CostMicroUSD int64  `json:"costMicroUsd"` // sum of the known costs

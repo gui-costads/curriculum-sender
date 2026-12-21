@@ -2,10 +2,12 @@ module github.com/gui-costads/curriculum-sender/curriculum-sender-api
 
 go 1.26.1
 
+toolchain go1.26.12
+
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.19.0
 	github.com/jackc/pgx/v5 v5.13.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 )
 
 require (

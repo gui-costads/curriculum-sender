@@ -1,5 +1,5 @@
 import { Resume } from '../api/api.models';
-import { EditableResume, emptyResume, fromEditable, toEditable } from './editable';
+import { EditableResume, emptyResume, fromEditable, toEditable, sameResume } from './editable';
 
 const saved: Resume = {
   name: 'Ada',
@@ -91,5 +91,29 @@ describe('toEditable / fromEditable', () => {
     expect(empty.name).toBe('');
     expect(empty.experiences).toEqual([]);
     expect(empty.contact.links).toEqual([]);
+  });
+});
+
+// What counts as an unsaved change: only what saving would actually change.
+describe('sameResume', () => {
+  const base = () => toEditable(saved);
+
+  it('is the same after a copy', () => {
+    expect(sameResume(base(), base())).toBe(true);
+  });
+
+  it('ignores what saving drops: spaces around text and blank items', () => {
+    const edited = base();
+    edited.name = '  ' + edited.name + ' ';
+    edited.skills = [...edited.skills, ''];
+
+    expect(sameResume(edited, base())).toBe(true);
+  });
+
+  it('sees a real change', () => {
+    const edited = base();
+    edited.skills = [...edited.skills, 'Rust'];
+
+    expect(sameResume(edited, base())).toBe(false);
   });
 });

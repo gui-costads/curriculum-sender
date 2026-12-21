@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { unsavedChangesGuard } from './shared/unsaved-changes';
 
 // loadComponent: each page is a separate file the browser downloads only
 // when the route is first opened (lazy loading).
@@ -29,6 +30,7 @@ export const routes: Routes = [
   {
     path: 'curriculo',
     title: 'Currículo base',
+    canDeactivate: [unsavedChangesGuard], // an imported draft or an edit must not vanish
     loadComponent: () => import('./resume/resume-page/resume-page').then((m) => m.ResumePage),
   },
   { path: '**', redirectTo: 'vagas' },

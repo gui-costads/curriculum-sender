@@ -4,6 +4,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { NEVER } from 'rxjs';
 import { ApiService } from './api/api.service';
 import { routes } from './app.routes';
+import { unsavedChangesGuard } from './shared/unsaved-changes';
 import { JobDetail } from './jobs/job-detail/job-detail';
 import { JobList } from './jobs/job-list/job-list';
 import { NewJob } from './jobs/new-job/new-job';
@@ -55,6 +56,11 @@ describe('routes', () => {
   it('opens the base resume at /curriculo', async () => {
     const harness = await RouterTestingHarness.create();
     expect(await harness.navigateByUrl('/curriculo', ResumePage)).toBeInstanceOf(ResumePage);
+  });
+
+  it('guards the base resume against leaving unsaved changes', () => {
+    const route = routes.find((r) => r.path === 'curriculo');
+    expect(route?.canDeactivate).toContain(unsavedChangesGuard);
   });
 
   it('opens the printable resume at /vagas/:id/curriculo/:tailoredId', async () => {

@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { form, submit } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { ResumeVersion } from '../../api/api.models';
@@ -8,7 +8,8 @@ import { ApiService, apiError } from '../../api/api.service';
 import { llmErrorMessage } from '../../api/llm-errors';
 import { PageHeader } from '../../shared/ui/page-header';
 import { ProblemBox } from '../../shared/ui/problem-box';
-import { EditableResume, emptyResume, fromEditable, toEditable } from '../editable';
+import { HasUnsavedChanges } from '../../shared/unsaved-changes';
+import { EditableResume, emptyResume, fromEditable, sameResume, toEditable } from '../editable';
 import { CertificationFields } from '../editor/certification-fields';
 import { EducationFields } from '../editor/education-fields';
 import { ExperienceFields } from '../editor/experience-fields';
@@ -56,12 +57,19 @@ interface Problem {
   ],
   templateUrl: './resume-page.html',
   styleUrl: './resume-page.css',
+  // Closing or reloading the tab: the router never sees it, the window does.
+  host: { '(window:beforeunload)': 'warnBeforeUnload($event)' },
 })
-export class ResumePage {
+export class ResumePage implements HasUnsavedChanges {
   private readonly api = inject(ApiService);
 
   private readonly model = signal<EditableResume>(emptyResume());
   protected readonly resumeForm = form(this.model, resumeSchema);
+
+  // The last version loaded or saved: what the form is compared with. An
+  // imported draft does not change it, so it counts as unsaved.
+  private readonly baseline = signal<EditableResume>(emptyResume());
+  readonly hasUnsavedChanges = computed(() => !sameResume(this.model(), this.baseline()));
 
   protected readonly loading = signal(true);
   protected readonly savedVersion = signal<ResumeVersion | null>(null);
@@ -75,7 +83,7 @@ export class ResumePage {
     this.api.getResume().subscribe({
       next: (v) => {
         this.savedVersion.set(v);
-        this.model.set(toEditable(v.resume));
+        this.show(v);
         this.loading.set(false);
       },
       error: (err: unknown) => {
@@ -91,6 +99,23 @@ export class ResumePage {
     });
   }
 
+  /** Puts a saved version in the form, as the new baseline. */
+  private show(v: ResumeVersion) {
+    const editable = toEditable(v.resume);
+    this.model.set(editable);
+    this.baseline.set(toEditable(v.resume));
+  }
+
+  /**
+   * preventDefault on beforeunload makes the browser ask before closing.
+   * It shows its own generic text: pages may no longer choose the words.
+   */
+  protected warnBeforeUnload(event: BeforeUnloadEvent) {
+    if (this.hasUnsavedChanges()) {
+      event.preventDefault();
+    }
+  }
+
   protected async save(event: Event): Promise<void> {
     event.preventDefault();
     if (this.saving()) {
@@ -103,7 +128,7 @@ export class ResumePage {
       try {
         const v = await firstValueFrom(this.api.saveResume(fromEditable(this.model())));
         this.savedVersion.set(v);
-        this.model.set(toEditable(v.resume));
+        this.show(v);
         this.importNotice.set(null);
         this.status.set(`Versão ${v.version} salva.`);
       } catch (err) {

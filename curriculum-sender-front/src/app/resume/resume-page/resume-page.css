@@ -25,3 +25,13 @@ app-import-panel,
 .save-bar p {
   margin: 0;
 }
+
+.unsaved {
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  color: var(--mark);
+}
+
+.unsaved::before {
+  content: '\25CF  '; /* a dot, like an unsaved file in an editor */
+}

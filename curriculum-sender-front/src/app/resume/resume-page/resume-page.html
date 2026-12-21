@@ -44,6 +44,9 @@
 
   <div class="save-bar">
     <button type="submit" class="save btn btn-primary" [disabled]="saving()">Salvar</button>
+    @if (hasUnsavedChanges()) {
+      <p class="unsaved">Alterações não salvas</p>
+    }
     @if (status(); as s) {
       <p role="status" class="success">{{ s }}</p>
     }

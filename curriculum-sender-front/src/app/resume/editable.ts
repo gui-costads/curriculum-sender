@@ -74,3 +74,12 @@ export function fromEditable(r: EditableResume): Resume {
     languages: r.languages.map((l) => ({ name: t(l.name), level: t(l.level) })),
   };
 }
+
+/**
+ * Whether saving `a` would store the same resume as `b`: both go through
+ * fromEditable first, so spaces around text and blank items (which saving
+ * drops) are not differences.
+ */
+export function sameResume(a: EditableResume, b: EditableResume): boolean {
+  return JSON.stringify(fromEditable(a)) === JSON.stringify(fromEditable(b));
+}

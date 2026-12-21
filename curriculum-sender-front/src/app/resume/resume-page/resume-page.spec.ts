@@ -112,6 +112,56 @@ describe('ResumePage', () => {
     expect(all('.experience')).toHaveLength(0);
   });
 
+  // A draft or an edit must not vanish when the Owner leaves the page.
+  describe('unsaved changes', () => {
+    const unsaved = (page: HTMLElement) => page.querySelector('.unsaved') !== null;
+
+    it('has none right after loading', async () => {
+      const { page } = await render(new FakeApi());
+
+      expect(unsaved(page)).toBe(false);
+    });
+
+    it('has some after an edit, and none after saving it', async () => {
+      const { page, one, type, save } = await render(new FakeApi());
+
+      await type(one('#name'), 'Ada Lovelace');
+      expect(unsaved(page)).toBe(true);
+
+      await save();
+      expect(unsaved(page)).toBe(false);
+    });
+
+    it('counts an imported draft, which is not saved yet', async () => {
+      const api = new FakeApi();
+      api.importAnswer = of({ resume: { ...saved, name: 'Ada Byron' }, problems: [] });
+      const { page, choose } = await render(api);
+
+      await choose([new File(['%PDF-'], 'cv.pdf')]);
+
+      expect(unsaved(page)).toBe(true);
+    });
+
+    it('asks the browser to confirm closing the tab', async () => {
+      const { one, type } = await render(new FakeApi());
+      await type(one('#name'), 'Ada Lovelace');
+
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it('lets the tab close when nothing changed', async () => {
+      await render(new FakeApi());
+
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+
+      expect(event.defaultPrevented).toBe(false);
+    });
+  });
+
   it('saves the edited resume as a new version', async () => {
     const api = new FakeApi();
     const { page, one, type, save } = await render(api);

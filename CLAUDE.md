@@ -139,6 +139,7 @@ O que não dá para verificar mecanicamente (o sentido de uma frase reescrita) �
   - **Vários arquivos:** a mesma experiência (mesma empresa e período) vira uma só com todos os highlights distintos; highlights em idiomas diferentes ficam todos. Se a data só tem o ano, o rascunho usa janeiro (início) / dezembro (fim) — o Owner confere na revisão.
   - **Rascunho incompleto também volta:** a resposta traz `problems` (o resultado de `Validate()`, ex.: "name is required") para o Owner corrigir antes do `PUT`. Só falha de leitura/conversão é erro.
   - O mesmo `llm.Claude` implementa os dois ports (`tailoring.Tailor` e `resume.Converter`); os schemas de saída são montados em Go a partir de um único `resumeSchema` (`llm/schema.go`).
+- **Cobertura da vaga** (`tailoring.NewCoverage`, calculada em Go a cada leitura do detalhe, sem LLM e sem salvar nada): os termos da vaga, achados do mesmo jeito que a regra 7 (termos inconfundíveis + palavras com maiúscula no meio da frase), separados em `used` (no ajustado), `unused` (só no base), `missing` (termo inconfundível que o base não tem) e `unsure` (nome que o base não tem: tecnologia, empresa, cidade ou cargo — o Owner distingue). Mais repetidos primeiro; termo composto (`Spring/Spring`) conta pelas partes. Serve para o Owner ver o que poderia acrescentar **ao base, se for verdade** — o ajuste continua sem poder acrescentar. Limite: herda os da regra 7 (tecnologia em minúscula não é reconhecida; nomes de produto da empresa aparecem como termos).
 - **Fora do escopo por enquanto:** acompanhamento de candidatura (enviado, entrevista, recusado).
 
 ## Arquitetura (backend)
@@ -187,7 +188,7 @@ O domínio não depende de ninguém. Só o `cmd/api` conhece as implementações
 | `GET` | `/api/jobs/{id}` | `{ jobPosting, tailoredResumes: [...] }`, mais recente primeiro (o primeiro é o atual) |
 | `GET` | `/api/llm/status` | Confere o Claude **sem gastar**: `llm.Claude.Check` chama `GET /v1/models/{modelo}` (gratuito, não gera nada) → `200 {"status":"ok"}` (chave aceita e modelo existe) ou o mesmo `503` + `code` das rotas do Claude; modelo inexistente = `500` com detalhe no log. Crédito não aparece aí (só ao gerar: `llm_no_credit`). A tela de nova vaga confere ao abrir e avisa, sem travar o envio |
 
-`tailoredResume` = `{ id, resumeVersion, jobDescription, createdAt, resume }` (o `resume` no schema do TailoredResume).
+`tailoredResume` = `{ id, resumeVersion, jobDescription, createdAt, resume }` (o `resume` no schema do TailoredResume). No `GET /api/jobs/{id}`, cada um traz também `coverage: { used, unused, missing, unsure }` (listas nunca `null`).
 
 **Erros de `/api/jobs`** (corpo sempre `{ "code": "...", "error": "...", "details": [...] }`; o mapeamento fica só em `interfaces/http/errors.go`). `error` é para pessoas e pode mudar de redação; `code` é estável e existe só onde o cliente precisa decidir algo — o front decide pelo `code`, nunca pelo texto:
 
@@ -248,7 +249,7 @@ Angular 22 em `curriculum-sender-front/`, criado com `npx @angular/cli@22 new` (
 - **Telas, nesta ordem:** histórico de vagas (lista + detalhe com ajustado × original) ✅ → nova vaga ✅ → currículo base (importação + editor) ✅.
   - Rotas: `/vagas` e `/vagas/:id` (lazy, `:id` chega como `input` via `withComponentInputBinding`); `/` e caminhos desconhecidos vão para `/vagas`.
   - **PDF do currículo ajustado** (`/vagas/:id/curriculo/:tailoredId`, link "Baixar PDF" no detalhe): página só com o documento (uma coluna, texto preto, títulos padrão — o que os ATS leem melhor) e `window.print()`; o PDF sai do "Salvar como PDF" do navegador, com texto selecionável. Escolhido no lugar de gerar o PDF no Go: sem biblioteca nova, sem layout desenhado em código. O CSS `@media print` esconde barra e cabeçalho do app; o título da página (`Currículo - Nome - Empresa`) vira o nome sugerido do arquivo. Os títulos das seções têm botão português/inglês, porque a API não guarda o idioma da vaga. Links só `http(s)`. `@page` (em `styles.css`) declara as caixas de margem vazias para o navegador não imprimir título, data/hora e endereço (Chrome/Edge 131+; em outro navegador, desmarcar "Cabeçalhos e rodapés").
-  - Detalhe: cada TailoredResume é comparado com a **ResumeVersion usada** (`GET /api/resume/versions/{n}`), highlight a highlight pelo `source` (`jobs/compare.ts`); experiências casam por posição (a verificação de Fabrication garante a ordem). Se o original não carrega, o ajustado aparece mesmo assim.
+  - Detalhe: cada TailoredResume é comparado com a **ResumeVersion usada** (`GET /api/resume/versions/{n}`), highlight a highlight pelo `source` (`jobs/compare.ts`); experiências casam por posição (a verificação de Fabrication garante a ordem). Se o original não carrega, o ajustado aparece mesmo assim. Abaixo, "Termos da vaga" (`jobs/coverage-panel`) mostra a cobertura, com o lembrete de só acrescentar ao base o que for verdade.
   - Nova vaga (`/vagas/nova`, antes de `/vagas/:id` nas rotas): link validado no front com a mesma regra (`httpUrl`); campo de texto colado aparece por botão ou quando a API responde `job_unreadable`; espera com aviso (~1 min) e botão travado para não enviar duas vezes; sucesso leva ao detalhe; cada `code` de erro vira uma mensagem em português, com os `details` listados. Primeiro formulário com **Signal Forms** (`form`, `[formField]`, `submit`) — o atributo `name` é definido pela diretiva (NG8022).
   - Currículo base (`/curriculo`): carrega a versão ativa (404 = começa vazio); editor com Signal Forms sobre um modelo editável (`resume/editable.ts`: `endDate` de experiência vazio = emprego atual, porque campo não guarda `null`; ao salvar, texto aparado e **itens em branco descartados** — um highlight vazio viraria "fato"); regras em `resume/resume-schema.ts` espelham o `Validate()` do domínio (a API valida de novo e seus `details` aparecem). Importação: até 5 arquivos de 10 MiB conferidos antes do envio; o rascunho substitui o editor com o aviso "nada foi salvo" e os `problems`; erros 415/422/413/502 viram mensagens. Adicionar/remover itens = alterar o signal do modelo; o formulário acompanha. **Alterações não salvas:** o formulário é comparado com a última versão carregada/salva, as duas por `fromEditable` (`sameResume`: espaço e item em branco não contam, rascunho importado conta; o `dirty()` do Signal Forms não serve porque a importação troca o modelo por código); `unsavedChangesGuard` (`shared/unsaved-changes.ts`, `canDeactivate` da rota) pergunta com `window.confirm` antes de trocar de tela, `beforeunload` antes de fechar/recarregar a aba, e a barra de salvar mostra "Alterações não salvas".
 - **Formulários:** Signal Forms (`form`, `[formField]`, `applyEach`, `submit`), estáveis na 22 — escolhidos no lugar de Reactive Forms por manterem tudo em signals; listas são arrays do modelo.
@@ -327,7 +328,7 @@ Antes de considerar uma tarefa concluída: `gofmt`, `go vet` e `go test ./...` p
 
 ## Estado do projeto
 
-Atualizado em 2026-12-12. O detalhe de cada parte está nas seções acima; aqui fica o mapa.
+Atualizado em 2026-12-21. O detalhe de cada parte está nas seções acima; aqui fica o mapa.
 
 ### Feito
 
@@ -347,6 +348,7 @@ Atualizado em 2026-12-12. O detalhe de cada parte está nas seções acima; aqui
 | Front em camadas e novo visual | `shared/ui`, editor do currículo em seções por `FieldTree`, `@layer` no CSS, visual "prova de gráfica" | 6dc9aed |
 | Conferir a chave sem gastar | `GET /api/llm/status` (`Models.Get` do modelo configurado, erros pelo `classify`); aviso na nova vaga; conferido com a chave real (`200`) e com uma inválida (`503 llm_auth`) | 9754aea, 036d307 |
 | Aviso de alterações não salvas | `sameResume` + guarda `canDeactivate` + `beforeunload` em `/curriculo` | 63548b8 |
+| Cobertura da vaga | `tailoring.NewCoverage` (reaproveita a extração de termos da regra 7), `coverage` no detalhe da vaga, painel "Termos da vaga" no front; conferido com a vaga real | 5eac006 |
 | Licença | MIT (`LICENSE`, copyright Guilherme Costa), citada no README | 3f60f72 |
 | README na raiz | Para quem clona: o que faz, a garantia de "nunca inventa", requisitos e custo, instalação (banco, `.env`, `ant auth login`, API, front), segurança, testes. Detalhes ficam aqui no CLAUDE.md, o README aponta para cá | 8614970 |
 | Erros do Claude legíveis | Domínio `upstream` (4 tipos), `llm.classify`, `503` com `code` próprio, mensagens em português compartilhadas no front (`api/llm-errors.ts`) | 4ea5b13 |
@@ -363,11 +365,11 @@ Fluxo real conferido: importação → salvar → vaga real → currículo ajust
 
 Em ordem do que eu faria primeiro; cada uma passa pelo fluxo acima (teste antes, revisão de segurança).
 
-1. **Cobertura da vaga** — calcular em Go (sem LLM) quais termos da vaga o ajustado cobre e quais o base não tem; mostra ao Owner o que ele poderia acrescentar *de verdade* ao currículo base.
-2. **Chave ausente com `llm_auth`** — hoje, sem `ANTHROPIC_API_KEY` e sem `ant auth login`, o erro do SDK ainda vira `500`; melhor checar na subida da API e avisar no log, e responder `llm_auth`.
-3. **SECURITY.md** — como avisar o Owner em particular sobre uma falha (GitHub *private vulnerability reporting*), em vez de uma issue pública.
-4. **Exportar e backup** — um JSON com todas as ResumeVersions e vagas (ou um comando com `pg_dump`); hoje tudo vive só no Postgres local, e um disco perdido leva o histórico junto.
-5. **Diferença palavra a palavra** na comparação — destacar o que o Claude trocou em cada highlight acelera a revisão do sentido, a parte que a verificação automática não cobre.
+1. **Chave ausente com `llm_auth`** — hoje, sem `ANTHROPIC_API_KEY` e sem `ant auth login`, o erro do SDK ainda vira `500`; melhor checar na subida da API e avisar no log, e responder `llm_auth`.
+2. **SECURITY.md** — como avisar o Owner em particular sobre uma falha (GitHub *private vulnerability reporting*), em vez de uma issue pública.
+3. **Exportar e backup** — um JSON com todas as ResumeVersions e vagas (ou um comando com `pg_dump`); hoje tudo vive só no Postgres local, e um disco perdido leva o histórico junto.
+4. **Diferença palavra a palavra** na comparação — destacar o que o Claude trocou em cada highlight acelera a revisão do sentido, a parte que a verificação automática não cobre.
+5. **Ignorar termos da cobertura** — nomes que a vaga repete e não são tecnologia (a empresa, redes sociais do rodapé, produtos dela) poluem "Termos da vaga"; uma lista de termos ignorados, guardada pelo Owner, limparia a tela sem mexer na verificação de invenção.
 6. **Busca na lista de vagas** — filtrar por empresa ou título quando o histórico crescer.
 7. **Modelo inexistente com `code` próprio** — hoje um `ANTHROPIC_MODEL` digitado errado aparece no `/api/llm/status` como `500` genérico; um `llm_model_unknown` diria ao Owner o que corrigir.
 8. **Custo por geração** — guardar `usage` (tokens) de cada chamada e mostrar o custo estimado no detalhe da vaga.

@@ -137,6 +137,41 @@ npx ng serve
 Abra **http://localhost:4200**. Comece por **Currículo** (importe ou preencha e
 salve), depois **Nova vaga**.
 
+## Backup
+
+Tudo (as versões do currículo, as vagas e os currículos ajustados) vive só no
+Postgres desta máquina: um disco perdido leva o histórico junto. O backup é o
+`pg_dump` do próprio Postgres, que guarda o banco inteiro num arquivo e restaura
+com `pg_restore`.
+
+No Windows, as ferramentas ficam fora do PATH, em
+`C:\Program Files\PostgreSQL\18\bin` (troque o `18` pela sua versão). Com o `.env`
+carregado no terminal, a senha não precisa ser digitada:
+
+```powershell
+cd curriculum-sender-api
+Get-Content .env | Where-Object { $_ -match '^\s*[^#\s].*=' } | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$($k.Trim())" $v.Trim() }
+& "C:\Program Files\PostgreSQL\18\bin\pg_dump.exe" --format=custom --file="$HOME\curriculum-sender-$(Get-Date -Format yyyy-MM-dd).dump" $env:DATABASE_URL
+```
+
+Para **restaurar** (numa máquina nova, por exemplo): crie o usuário e o banco como
+em "Banco de dados", carregue o `.env`, **pare a API** e rode (com o nome do seu
+arquivo):
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\pg_restore.exe" --clean --if-exists --no-owner --dbname=$env:DATABASE_URL "$HOME\curriculum-sender-2026-12-21.dump"
+```
+
+`--clean` **substitui** o que estiver no banco pelo conteúdo do backup. Na dúvida,
+restaure primeiro no banco de teste (`--dbname=$env:DATABASE_URL_TEST`) e confira.
+Linux/macOS: os mesmos comandos sem o caminho (`pg_dump` e `pg_restore` já estão
+no PATH), com `"$DATABASE_URL"`.
+
+**O arquivo tem o seu currículo:** guarde-o fora desta pasta (num disco externo ou
+numa nuvem com senha forte, de preferência criptografado). O `.gitignore` recusa
+`*.dump`, para ele não ir parar no GitHub por engano. A chave da Anthropic não está
+no backup: ela fica só no `.env`.
+
 ## Segurança
 
 Não há login: **quem alcança a API age como você** (lê seu currículo, gasta seus

@@ -2,6 +2,9 @@
 .env
 **/.env
 
+# Backups do banco (pg_dump): têm o currículo, dado pessoal
+*.dump
+
 # Binários e artefatos de build do Go
 curriculum-sender-api/bin/
 *.exe

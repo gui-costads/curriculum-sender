@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/tailoring"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/upstream"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 )
 
 const validAnswer = `{"jobTitle": "Go Developer", "company": "Example", "jobLanguage": "en", "resumeLanguage": "en",
@@ -203,7 +203,7 @@ func TestClaude_UnavailableErrorsHaveAKind(t *testing.T) {
 		t.Errorf("Tailor err = %v, want ErrNoCredit", err)
 	}
 	key := &fakeAPI{status: 401, errorBody: `{"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}}`}
-	if _, err := key.start(t).Convert(context.Background(), sampleDocs()); !errors.Is(err, upstream.ErrAuth) {
+	if _, _, err := key.start(t).Convert(context.Background(), sampleDocs()); !errors.Is(err, upstream.ErrAuth) {
 		t.Errorf("Convert err = %v, want ErrAuth", err)
 	}
 }

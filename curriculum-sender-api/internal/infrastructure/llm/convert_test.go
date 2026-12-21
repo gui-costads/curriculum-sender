@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 )
 
 const validDraft = `{"name": "Ada Lovelace", "headline": "", "summary": "",
@@ -22,9 +23,13 @@ func TestConvert_SendsDocumentsAndParsesTheDraft(t *testing.T) {
 	api := &fakeAPI{text: validDraft, stopReason: "end_turn"}
 	claude := api.start(t)
 
-	got, err := claude.Convert(context.Background(), sampleDocs())
+	got, used, err := claude.Convert(context.Background(), sampleDocs())
 	if err != nil {
 		t.Fatalf("Convert: %v", err)
+	}
+	// The import is paid for too: same usage as a tailoring call.
+	if want := (usage.Usage{Model: "claude-opus-5-5", InputTokens: 10, OutputTokens: 20, CostMicroUSD: 440, CostKnown: true}); used != want {
+		t.Errorf("usage = %+v, want %+v", used, want)
 	}
 	if got.Name != "Ada Lovelace" || got.Experiences[0].Highlights[0] != "Built the billing API in Go" {
 		t.Errorf("draft = %+v", got)
@@ -59,7 +64,7 @@ func TestConvert_Failures(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			api := api
-			if _, err := api.start(t).Convert(context.Background(), sampleDocs()); !errors.Is(err, resume.ErrConversionFailed) {
+			if _, _, err := api.start(t).Convert(context.Background(), sampleDocs()); !errors.Is(err, resume.ErrConversionFailed) {
 				t.Errorf("err = %v, want ErrConversionFailed", err)
 			}
 		})

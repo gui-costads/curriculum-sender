@@ -10,6 +10,7 @@ import (
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/job"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume/resumejson"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/tailoring"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 )
 
 // JobTailorer and JobReader are the use cases the job handlers need,
@@ -184,6 +185,15 @@ func toTailoredResponse(t tailoring.TailoredResume) (tailoredResponse, error) {
 func toUsageResponse(t tailoring.TailoredResume) *usageResponse {
 	u, ok := t.Usage()
 	if !ok {
+		return nil
+	}
+	return newUsageResponse(u)
+}
+
+// newUsageResponse is the single usage → JSON mapping (tailored resumes and
+// imports); nil for no usage, so the field is left out.
+func newUsageResponse(u usage.Usage) *usageResponse {
+	if u == (usage.Usage{}) {
 		return nil
 	}
 	r := &usageResponse{Model: u.Model, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens}

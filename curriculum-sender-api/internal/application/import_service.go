@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 )
 
 // Import limits: a resume is a few pages; these leave room for a long one
@@ -22,10 +25,18 @@ type ImportService struct {
 	// docxText extracts the text of a .docx. A function instead of a
 	// one-method interface: simpler to pass (docx.Text) and to fake.
 	docxText func(data []byte) (string, error)
+	usages   ImportUsages
+	now      func() time.Time
 }
 
-func NewImportService(convert resume.Converter, docxText func([]byte) (string, error)) *ImportService {
-	return &ImportService{convert: convert, docxText: docxText}
+// ImportUsages keeps what each import cost. The import saves no resume, but
+// it was paid for, so it counts in the month's total.
+type ImportUsages interface {
+	SaveImport(ctx context.Context, u usage.Usage, at time.Time) error
+}
+
+func NewImportService(convert resume.Converter, docxText func([]byte) (string, error), usages ImportUsages, now func() time.Time) *ImportService {
+	return &ImportService{convert: convert, docxText: docxText, usages: usages, now: now}
 }
 
 // UploadedFile is one file sent by the Owner.
@@ -40,6 +51,7 @@ type UploadedFile struct {
 type ImportResult struct {
 	Draft    resume.Resume
 	Problems error
+	Usage    usage.Usage // what the conversion cost; zero if unknown
 }
 
 // ImportResume turns 1..N PDF/DOCX files into a single ResumeDraft.
@@ -60,11 +72,18 @@ func (s *ImportService) ImportResume(ctx context.Context, files []UploadedFile) 
 		docs = append(docs, doc)
 	}
 
-	draft, err := s.convert.Convert(ctx, docs)
+	draft, spent, err := s.convert.Convert(ctx, docs)
 	if err != nil {
 		return ImportResult{}, err
 	}
-	return ImportResult{Draft: draft, Problems: draft.Validate()}, nil
+	if spent != (usage.Usage{}) {
+		// Informative only: losing the numbers must not cost the Owner a
+		// draft that was already paid for.
+		if err := s.usages.SaveImport(ctx, spent, s.now().UTC()); err != nil {
+			slog.WarnContext(ctx, "could not record the import usage", "err", err)
+		}
+	}
+	return ImportResult{Draft: draft, Problems: draft.Validate(), Usage: spent}, nil
 }
 
 // document identifies a file by its first bytes ("magic number"), not by its

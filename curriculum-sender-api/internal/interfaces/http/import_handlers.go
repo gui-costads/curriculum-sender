@@ -36,6 +36,7 @@ type importHandlers struct {
 type importResponse struct {
 	Resume   json.RawMessage `json:"resume"`
 	Problems []string        `json:"problems"` // [] when the draft is ready to save
+	Usage    *usageResponse  `json:"usage,omitempty"`
 }
 
 // post reads the files of the multipart field "files" — what an
@@ -73,7 +74,7 @@ func (h importHandlers) post(w http.ResponseWriter, r *http.Request) {
 	if result.Problems != nil {
 		problems = details(result.Problems)
 	}
-	writeJSON(w, http.StatusOK, importResponse{Resume: doc, Problems: problems})
+	writeJSON(w, http.StatusOK, importResponse{Resume: doc, Problems: problems, Usage: newUsageResponse(result.Usage)})
 }
 
 func readFiles(r *http.Request) ([]application.UploadedFile, error) {

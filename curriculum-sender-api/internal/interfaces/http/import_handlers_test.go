@@ -13,6 +13,7 @@ import (
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/application"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 )
 
 type fakeImporter struct {
@@ -76,6 +77,25 @@ func TestImportResume_ReturnsTheDraft(t *testing.T) {
 	got := decode[importBody](t, rec)
 	if got.Resume.Name != "Ada" || got.Problems == nil || len(got.Problems) != 0 {
 		t.Errorf("body = %+v, want the draft and an empty problems list", got)
+	}
+}
+
+// The Owner sees what the import cost right away, in the same shape as a
+// tailored resume's usage; no usage (unknown) means no field.
+func TestImportResume_ReturnsTheUsage(t *testing.T) {
+	importer := &fakeImporter{result: application.ImportResult{
+		Draft: resume.Resume{Name: "Ada"},
+		Usage: usage.Usage{Model: "claude-haiku-5-5", InputTokens: 4000, OutputTokens: 1500, CostMicroUSD: 1150, CostKnown: true},
+	}}
+	rec := postFiles(t, newImportRouter(importer), map[string][]byte{"cv.pdf": []byte("%PDF-1.7")})
+	if !strings.Contains(rec.Body.String(), `"usage":{"model":"claude-haiku-5-5","inputTokens":4000,"outputTokens":1500,"costMicroUsd":1150}`) {
+		t.Errorf("body = %s, want the usage", rec.Body)
+	}
+
+	importer.result.Usage = usage.Usage{}
+	rec = postFiles(t, newImportRouter(importer), map[string][]byte{"cv.pdf": []byte("%PDF-1.7")})
+	if strings.Contains(rec.Body.String(), `"usage"`) {
+		t.Errorf("body = %s, want no usage field", rec.Body)
 	}
 }
 

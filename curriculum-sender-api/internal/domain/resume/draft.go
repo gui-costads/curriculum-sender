@@ -3,6 +3,8 @@ package resume
 import (
 	"context"
 	"errors"
+
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 )
 
 // A ResumeDraft is a Resume the Owner has not confirmed yet: it comes from
@@ -29,7 +31,8 @@ type Document struct {
 // Converter turns 1..N documents into a single ResumeDraft, merging the
 // content of all of them. Implemented with Claude in infrastructure/llm.
 type Converter interface {
-	Convert(ctx context.Context, docs []Document) (Resume, error)
+	// The usage is what the conversion cost at the LLM (zero if unknown).
+	Convert(ctx context.Context, docs []Document) (Resume, usage.Usage, error)
 }
 
 // ErrInvalidImport matches every problem with the files sent for import.

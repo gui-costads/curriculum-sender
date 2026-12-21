@@ -9,6 +9,7 @@ import (
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume/resumejson"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 )
 
 // convertPrompt states how to turn resume files into a ResumeDraft. The
@@ -35,13 +36,16 @@ With several files:
 // Convert implements resume.Converter: each file goes as a document block
 // (PDF read natively by Claude; DOCX as its extracted text), titled with
 // the file name, followed by the instruction.
-func (c *Claude) Convert(ctx context.Context, docs []resume.Document) (resume.Resume, error) {
-	// The import saves nothing, so its usage has nowhere to go (yet).
-	text, _, err := c.ask(ctx, convertPrompt, convertContent(docs), draftSchema, resume.ErrConversionFailed)
+func (c *Claude) Convert(ctx context.Context, docs []resume.Document) (resume.Resume, usage.Usage, error) {
+	text, spent, err := c.ask(ctx, convertPrompt, convertContent(docs), draftSchema, resume.ErrConversionFailed)
 	if err != nil {
-		return resume.Resume{}, err
+		// A refused or unusable answer was billed too, but with no draft
+		// there is nothing for the Owner to see it with; it stays out of
+		// the totals (the Console has the exact bill).
+		return resume.Resume{}, usage.Usage{}, err
 	}
-	return parseDraft(text)
+	draft, err := parseDraft(text)
+	return draft, spent, err
 }
 
 // convertContent builds the user message: documents first, then the

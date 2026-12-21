@@ -51,7 +51,7 @@ func TestClaude_ConvertsATextResume(t *testing.T) {
 
 	text := "Ada Lovelace\nada@example.com\n\nExperience\nAcme — Backend Developer (Jan 2022 – present)\n" +
 		"- Built the billing API in Go\n- Cut report time by 40% with PostgreSQL views\n\nSkills: Go, PostgreSQL"
-	draft, err := New(model).Convert(ctx, []resume.Document{{Name: "cv.docx", Kind: resume.PlainText, Data: []byte(text)}})
+	draft, _, err := New(model).Convert(ctx, []resume.Document{{Name: "cv.docx", Kind: resume.PlainText, Data: []byte(text)}})
 	if err != nil {
 		t.Fatalf("Convert: %v", err)
 	}

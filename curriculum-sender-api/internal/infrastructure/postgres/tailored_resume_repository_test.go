@@ -4,7 +4,6 @@ package postgres
 
 import (
 	"context"
-	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 	"reflect"
 	"testing"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/job"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/tailoring"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 )
 
 // savedParents stores what a TailoredResume references (foreign keys): a

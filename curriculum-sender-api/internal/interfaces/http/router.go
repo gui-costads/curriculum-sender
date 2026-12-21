@@ -19,6 +19,7 @@ type Services struct {
 	Jobs     JobReader
 	LLM      LLMChecker
 	Ignored  IgnoredTermsStore
+	Usage    UsageReader
 }
 
 // NewRouter builds the API's routes. Since Go 1.22, http.ServeMux understands
@@ -42,6 +43,7 @@ func NewRouter(s Services, cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/coverage/ignored-terms", ih.get)
 	mux.HandleFunc("PUT /api/coverage/ignored-terms", ih.put)
 	mux.HandleFunc("GET /api/llm/status", llmHandlers{checker: s.LLM}.status)
+	mux.HandleFunc("GET /api/usage/monthly", usageHandlers{reader: s.Usage}.monthly)
 	return secure(mux, cfg)
 }
 

@@ -3,7 +3,6 @@ package llm
 import (
 	"context"
 	"fmt"
-	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/tailoring"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 )
 
 // DefaultModel is used when ANTHROPIC_MODEL is not set.

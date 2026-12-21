@@ -1,10 +1,11 @@
 package llm
 
 import (
-	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 	"testing"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
+
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 )
 
 func message(t *testing.T, body string) *anthropic.BetaMessage {

@@ -36,3 +36,15 @@ func (u Usage) Add(o Usage) Usage {
 	}
 	return sum
 }
+
+// MonthlyTotal is what the LLM cost in one calendar month (UTC, like the
+// Console's monthly spend), adding up generations and imports.
+type MonthlyTotal struct {
+	Month                     string // YYYY-MM
+	Generations, Imports      int
+	InputTokens, OutputTokens int64
+	CostMicroUSD              int64 // sum of the known costs
+	// UnknownCost counts the entries whose cost is not in CostMicroUSD: an
+	// unknown price, or a generation saved before usage was recorded.
+	UnknownCost int
+}

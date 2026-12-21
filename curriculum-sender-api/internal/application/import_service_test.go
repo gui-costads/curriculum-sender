@@ -6,21 +6,68 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 )
 
 type fakeConverter struct {
 	draft resume.Resume
+	used  usage.Usage
 	err   error
 	docs  []resume.Document
 	calls int
 }
 
-func (f *fakeConverter) Convert(_ context.Context, docs []resume.Document) (resume.Resume, error) {
+func (f *fakeConverter) Convert(_ context.Context, docs []resume.Document) (resume.Resume, usage.Usage, error) {
 	f.calls++
 	f.docs = docs
-	return f.draft, f.err
+	return f.draft, f.used, f.err
+}
+
+// fakeUsages records the imports' usage in memory.
+type fakeUsages struct {
+	saved []usage.Usage
+	at    []time.Time
+	err   error
+}
+
+func (f *fakeUsages) SaveImport(_ context.Context, u usage.Usage, at time.Time) error {
+	f.saved = append(f.saved, u)
+	f.at = append(f.at, at)
+	return f.err
+}
+
+// The import saves no resume, but its usage is kept: it was paid for and
+// counts in the month's total. The Owner also sees it right away.
+func TestImportResume_RecordsUsage(t *testing.T) {
+	used := usage.Usage{Model: "claude-haiku-5-5", InputTokens: 4000, OutputTokens: 1500, CostMicroUSD: 1150, CostKnown: true}
+	usages := &fakeUsages{}
+	svc := NewImportService(&fakeConverter{draft: sampleResume("Ada"), used: used}, docxStub("", nil), usages, func() time.Time { return fixedNow })
+
+	got, err := svc.ImportResume(context.Background(), []UploadedFile{{Name: "cv.pdf", Data: pdfBytes}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Usage != used {
+		t.Errorf("result usage = %+v, want %+v", got.Usage, used)
+	}
+	if len(usages.saved) != 1 || usages.saved[0] != used || !usages.at[0].Equal(fixedNow) {
+		t.Errorf("saved %+v at %v, want %+v at %v", usages.saved, usages.at, used, fixedNow)
+	}
+}
+
+// Failing to store the numbers must not throw away a draft that was paid
+// for: the Owner still gets it.
+func TestImportResume_UsageNotSavedStillReturnsTheDraft(t *testing.T) {
+	usages := &fakeUsages{err: errors.New("database down")}
+	svc := NewImportService(&fakeConverter{draft: sampleResume("Ada")}, docxStub("", nil), usages, func() time.Time { return fixedNow })
+
+	got, err := svc.ImportResume(context.Background(), []UploadedFile{{Name: "cv.pdf", Data: pdfBytes}})
+	if err != nil || got.Draft.Name == "" {
+		t.Errorf("got %+v, %v; want the draft and no error", got.Draft, err)
+	}
 }
 
 var (
@@ -35,7 +82,7 @@ func docxStub(text string, err error) func([]byte) (string, error) {
 
 func TestImportResume_SendsEachFileAsItsKind(t *testing.T) {
 	conv := &fakeConverter{draft: sampleResume("Ada")}
-	svc := NewImportService(conv, docxStub("Ada Lovelace\nAcme", nil))
+	svc := NewImportService(conv, docxStub("Ada Lovelace\nAcme", nil), &fakeUsages{}, time.Now)
 
 	got, err := svc.ImportResume(context.Background(), []UploadedFile{
 		{Name: "cv-en.pdf", Data: pdfBytes},
@@ -64,7 +111,7 @@ func TestImportResume_SendsEachFileAsItsKind(t *testing.T) {
 // The file type comes from its content, not from its name.
 func TestImportResume_DetectsTypeByContent(t *testing.T) {
 	conv := &fakeConverter{draft: sampleResume("Ada")}
-	svc := NewImportService(conv, docxStub("text", nil))
+	svc := NewImportService(conv, docxStub("text", nil), &fakeUsages{}, time.Now)
 
 	if _, err := svc.ImportResume(context.Background(), []UploadedFile{{Name: "no-extension", Data: pdfBytes}}); err != nil {
 		t.Fatalf("PDF without extension: %v", err)
@@ -82,7 +129,7 @@ func TestImportResume_DetectsTypeByContent(t *testing.T) {
 // An incomplete draft is still returned: the Owner fixes it in the review.
 func TestImportResume_InvalidDraftComesWithProblems(t *testing.T) {
 	conv := &fakeConverter{draft: resume.Resume{Skills: []string{"Go"}}} // no name, no experience
-	svc := NewImportService(conv, docxStub("", nil))
+	svc := NewImportService(conv, docxStub("", nil), &fakeUsages{}, time.Now)
 
 	got, err := svc.ImportResume(context.Background(), []UploadedFile{{Name: "cv.pdf", Data: pdfBytes}})
 	if err != nil {
@@ -122,7 +169,7 @@ func TestImportResume_RejectsFiles(t *testing.T) {
 			if docxText == nil {
 				docxText = docxStub("text", nil)
 			}
-			_, err := NewImportService(conv, docxText).ImportResume(context.Background(), tt.files)
+			_, err := NewImportService(conv, docxText, &fakeUsages{}, time.Now).ImportResume(context.Background(), tt.files)
 			if !errors.Is(err, tt.wantErr) || !errors.Is(err, resume.ErrInvalidImport) {
 				t.Errorf("err = %v, want %v (an ErrInvalidImport)", err, tt.wantErr)
 			}
@@ -135,7 +182,7 @@ func TestImportResume_RejectsFiles(t *testing.T) {
 
 func TestImportResume_ConverterErrorPassesThrough(t *testing.T) {
 	conv := &fakeConverter{err: resume.ErrConversionFailed}
-	_, err := NewImportService(conv, docxStub("", nil)).ImportResume(context.Background(), []UploadedFile{{Name: "cv.pdf", Data: pdfBytes}})
+	_, err := NewImportService(conv, docxStub("", nil), &fakeUsages{}, time.Now).ImportResume(context.Background(), []UploadedFile{{Name: "cv.pdf", Data: pdfBytes}})
 	if !errors.Is(err, resume.ErrConversionFailed) {
 		t.Errorf("err = %v, want ErrConversionFailed", err)
 	}

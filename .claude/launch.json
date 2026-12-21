@@ -1,0 +1,21 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "api",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        "Set-Location curriculum-sender-api; Get-Content .env | Where-Object { $_ -match '^\\s*[^#\\s].*=' } | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item \"env:$($k.Trim())\" $v.Trim() }; go run ./cmd/api"
+      ],
+      "port": 8080
+    },
+    {
+      "name": "front",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-Command", "Set-Location curriculum-sender-front; npx.cmd ng serve"],
+      "port": 4200
+    }
+  ]
+}

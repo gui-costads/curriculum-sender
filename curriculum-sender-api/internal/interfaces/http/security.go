@@ -22,6 +22,9 @@ type Config struct {
 	// AllowedHosts are the host names (without port) accepted in the Host
 	// header; anything else is refused (DNS rebinding protection).
 	AllowedHosts []string
+	// Front, if set, serves the built Angular app on every path the API
+	// does not own (web.New). It sets its own Content-Security-Policy.
+	Front http.Handler
 }
 
 // secure wraps the routes, outermost first: headers on every response, then

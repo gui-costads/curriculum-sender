@@ -137,6 +137,16 @@ npx ng serve
 Abra **http://localhost:4200**. Comece por **Currículo** (importe ou preencha e
 salve), depois **Nova vaga**.
 
+**Para o dia a dia, sem o `ng serve`:** a API serve o próprio front, embutido no
+binário. Gere o build uma vez (e de novo quando atualizar o projeto):
+
+```powershell
+cd curriculum-sender-front
+npm run build:api
+```
+
+Depois é só subir a API (passo 3) e abrir **http://localhost:8080**.
+
 ## Backup
 
 Tudo (as versões do currículo, as vagas e os currículos ajustados) vive só no

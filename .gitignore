@@ -14,10 +14,13 @@ curriculum-sender-api/bin/
 coverage.html
 coverage.txt
 
-# Frontend (fase futura)
+# Frontend
 curriculum-sender-front/node_modules/
 curriculum-sender-front/dist/
 curriculum-sender-front/.angular/
+# The front built into the API (npm run build:api); only the placeholder is versioned
+curriculum-sender-api/internal/interfaces/web/dist/*
+!curriculum-sender-api/internal/interfaces/web/dist/.gitkeep
 
 # Editores / SO
 .idea/

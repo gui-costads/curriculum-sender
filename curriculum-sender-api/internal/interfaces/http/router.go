@@ -44,6 +44,10 @@ func NewRouter(s Services, cfg Config) http.Handler {
 	mux.HandleFunc("PUT /api/coverage/ignored-terms", ih.put)
 	mux.HandleFunc("GET /api/llm/status", llmHandlers{checker: s.LLM}.status)
 	mux.HandleFunc("GET /api/usage/monthly", usageHandlers{reader: s.Usage}.monthly)
+	if cfg.Front != nil {
+		// The least specific pattern: it gets only what no route above matches.
+		mux.Handle("GET /", cfg.Front)
+	}
 	return secure(mux, cfg)
 }
 

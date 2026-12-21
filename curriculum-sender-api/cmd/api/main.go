@@ -27,6 +27,7 @@ import (
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/postgres"
 	// Our package is also named "http"; the alias avoids clashing with net/http.
 	api "github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/interfaces/http"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/interfaces/web"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/migrations"
 )
 
@@ -87,7 +88,8 @@ func run() error {
 
 	srv := newServer(addr, api.NewRouter(
 		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude, Ignored: jobs, Usage: application.NewUsageService(usageRepo)},
-		api.Config{AllowedHosts: allowedHosts},
+		// The front built into the binary (npm run build:api), same origin.
+		api.Config{AllowedHosts: allowedHosts, Front: web.New(web.Built())},
 	))
 
 	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {

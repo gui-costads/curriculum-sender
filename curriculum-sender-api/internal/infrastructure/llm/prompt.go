@@ -64,7 +64,7 @@ func userMessage(req tailoring.Request) (string, error) {
 
 // ourTags matches the tags this prompt uses to separate its parts, opening
 // or closing, in any case.
-var ourTags = regexp.MustCompile(`(?i)<(/?)(resume|job_description|violations)\b`)
+var ourTags = regexp.MustCompile(`(?i)<(/?)(resume|job_description|violations|job_title|company)\b`)
 
 // neutralizeTags keeps text from a third party (the job page) from closing
 // <job_description> and writing outside it — fake <violations>, a fake

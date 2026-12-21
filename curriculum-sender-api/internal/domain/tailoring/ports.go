@@ -37,3 +37,33 @@ type Repository interface {
 	// (the first one is the current one); empty when there is none.
 	ListByPosting(ctx context.Context, postingID job.ID) ([]TailoredResume, error)
 }
+
+// ErrLetterFailed means the CoverLetterWriter could not produce a letter
+// (refusal, truncated or unparseable answer): nothing to retry with.
+var ErrLetterFailed = errors.New("could not write the cover letter")
+
+// LetterRequest is what the CoverLetterWriter needs: the ResumeVersion's
+// content (the only source of facts), the job and who the letter is for.
+type LetterRequest struct {
+	Resume   resume.Resume
+	Job      job.Description
+	JobTitle string
+	Company  string
+	// Violations is nil on the first attempt; on the new attempt, the
+	// DetectLetterFabrication error (feedback for the LLM).
+	Violations error
+}
+
+// CoverLetterWriter writes a cover letter from the resume. Implemented with
+// Claude; its output is never trusted before NewCoverLetter checks it.
+type CoverLetterWriter interface {
+	WriteCoverLetter(ctx context.Context, req LetterRequest) (LetterResult, error)
+}
+
+// CoverLetterRepository stores CoverLetters.
+type CoverLetterRepository interface {
+	Save(ctx context.Context, c CoverLetter) error
+	// LatestByTailoredResumes returns the most recent letter of each given
+	// TailoredResume that has one, keyed by its ID.
+	LatestByTailoredResumes(ctx context.Context, ids []ID) (map[ID]CoverLetter, error)
+}

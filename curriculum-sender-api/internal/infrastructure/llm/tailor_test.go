@@ -35,6 +35,7 @@ type fakeAPI struct {
 	model      string // the model the adapter is built with; "" = claude-opus-5-5
 
 	body   map[string]any
+	raw    string // the request body as sent (keeps the key order)
 	header http.Header
 }
 
@@ -43,6 +44,7 @@ func (f *fakeAPI) start(t *testing.T) *Claude {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(raw, &f.body)
+		f.raw = string(raw)
 		f.header = r.Header.Clone()
 
 		w.Header().Set("Content-Type", "application/json")
@@ -108,6 +110,19 @@ func TestTailor_SendsTheRequestWeDesigned(t *testing.T) {
 	}
 }
 
+// The schema reaches the API in the order it is written: the SDK encodes
+// it with the same json.Marshaler (see schema.go for why the order matters).
+func TestTailor_SendsTheSchemaInWrittenOrder(t *testing.T) {
+	api := &fakeAPI{text: validAnswer, stopReason: "end_turn"}
+	if _, err := api.start(t).Tailor(context.Background(), sampleRequest(t)); err != nil {
+		t.Fatal(err)
+	}
+	text, source := strings.Index(api.raw, `"text":{"type":"string"}`), strings.Index(api.raw, `"source":{"type":"integer"}`)
+	if text < 0 || source < 0 || source < text {
+		t.Errorf("highlight schema not sent as {text, source}: text at %d, source at %d", text, source)
+	}
+}
+
 func TestTailor_LeavesTheFallbackOutForModelsWithoutIt(t *testing.T) {
 	api := &fakeAPI{text: validAnswer, stopReason: "end_turn", model: "claude-haiku-5-5"}
 	tailor := api.start(t)
@@ -154,6 +169,11 @@ func TestTailor_Failures(t *testing.T) {
 		{"refusal", fakeAPI{text: "", stopReason: "refusal"}, true, "refused"},
 		{"truncated", fakeAPI{text: `{"jobTitle": "Go`, stopReason: "max_tokens"}, true, "max_tokens"},
 		{"not JSON", fakeAPI{text: "Sure! Here it is", stopReason: "end_turn"}, true, "JSON"},
+		// Models later than Claude 5.5 can stop when the output never matches
+		// the schema; whatever text came back is not trusted, even if it parses.
+		{"schema never matched", fakeAPI{text: validAnswer, stopReason: "schema_enforcement_failed"}, true, "schema_enforcement_failed"},
+		// Any stop reason other than end_turn: the answer is not known to be whole.
+		{"unexpected stop reason", fakeAPI{text: validAnswer, stopReason: "pause_turn"}, true, "pause_turn"},
 		{"API error", fakeAPI{status: http.StatusInternalServerError}, false, "500"},
 	}
 	for _, tt := range tests {

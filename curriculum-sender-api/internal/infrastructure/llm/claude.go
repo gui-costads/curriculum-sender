@@ -47,9 +47,10 @@ var (
 )
 
 // ask sends one request whose answer must match the schema (structured
-// outputs) and returns the answer's text and what the request consumed. An unusable answer (refused, cut
-// off) is wrapped with failed, the caller's domain error. Network errors,
-// 429 and 5xx are retried by the SDK itself before an error comes back.
+// outputs) and returns the answer's text and what the request consumed. An
+// unusable answer (refused, cut off, not matching the schema) is wrapped
+// with failed, the caller's domain error. Network errors, 429 and 5xx are
+// retried by the SDK itself before an error comes back.
 func (c *Claude) ask(ctx context.Context, system string, content []anthropic.BetaContentBlockParamUnion, s schema, failed error) (string, tailoring.Usage, error) {
 	params := anthropic.BetaMessageNewParams{
 		Model:     c.model,
@@ -76,11 +77,18 @@ func (c *Claude) ask(ctx context.Context, system string, content []anthropic.Bet
 	}
 
 	usage := usageOf(resp) // a refused or cut-off answer is billed too
+	// Only an answer that ended normally is read. Any other stop reason —
+	// refused, cut off, schema_enforcement_failed (models later than Claude
+	// 5.5: the output never matched the schema) or one added later — means
+	// the text is not known to be whole, even if it happens to parse.
 	switch resp.StopReason {
+	case anthropic.BetaStopReasonEndTurn:
 	case anthropic.BetaStopReasonRefusal:
 		return "", usage, fmt.Errorf("%w: Claude refused the request (%s)", failed, resp.StopDetails.Category)
 	case anthropic.BetaStopReasonMaxTokens:
 		return "", usage, fmt.Errorf("%w: answer cut off at max_tokens", failed)
+	default:
+		return "", usage, fmt.Errorf("%w: answer stopped with %q", failed, resp.StopReason)
 	}
 
 	var text strings.Builder

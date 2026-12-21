@@ -45,6 +45,40 @@ func TestTailorSchema_Shape(t *testing.T) {
 	}
 }
 
+// On models later than Claude 5.5 (Opus/Sonnet 5.6) the answer follows the
+// order of the schema's properties, and an array can stop after its first
+// item when each item ends in long free text. So properties go out in the
+// order they are written, and a highlight is {text, source}: the long text
+// first, a short field after it. Go maps encode their keys sorted, which
+// would put "source" before "text".
+func TestTailorSchema_PropertyOrder(t *testing.T) {
+	data, err := json.Marshal(tailorSchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := string(data)
+	for _, order := range [][]string{
+		{`"text":`, `"source":`},
+		{`"jobTitle":`, `"company":`, `"jobLanguage":`, `"resumeLanguage":`, `"resume":`},
+		{`"name":`, `"headline":`, `"summary":`, `"contact":`, `"skills":`, `"experiences":`},
+		{`"company":{`, `"role":`, `"startDate":`, `"endDate":`, `"highlights":`},
+	} {
+		last := -1
+		for _, key := range order {
+			i := strings.Index(doc, key)
+			if i < 0 || i < last {
+				t.Errorf("%s out of order in %v", key, order)
+				break
+			}
+			last = i
+		}
+	}
+	// "required" follows the same order (and is still every property).
+	if !strings.Contains(doc, `"required":["text","source"]`) {
+		t.Errorf("highlight required list not in schema order: %s", doc)
+	}
+}
+
 // The draft is a plain resume: highlights are strings, not {text, source}.
 func TestDraftSchema_Shape(t *testing.T) {
 	props := asJSON(t, draftSchema)["properties"].(map[string]any)

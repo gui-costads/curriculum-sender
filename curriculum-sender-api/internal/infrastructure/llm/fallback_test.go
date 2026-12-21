@@ -12,6 +12,10 @@ func TestServerFallback(t *testing.T) {
 		{"claude-sonnet-5-5", true},
 		{"claude-fable-5-2", true},
 		{"claude-fable-5-1", true},
+		// Listed by the docs (server-side fallback, supported models, 2026-12-21).
+		{"claude-opus-5-6", true},
+		{"claude-sonnet-5-6", true},
+		{"claude-fable-5", true},
 		{"claude-haiku-5-5", false}, // no server-side fallback: the API would reject the field
 		{"claude-sonnet-5", false},
 		{"claude-opus-4-8", false},

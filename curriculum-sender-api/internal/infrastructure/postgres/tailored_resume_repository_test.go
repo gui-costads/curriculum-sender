@@ -4,6 +4,7 @@ package postgres
 
 import (
 	"context"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 	"reflect"
 	"testing"
 	"time"
@@ -94,8 +95,8 @@ func TestTailoredResumeRepository_Usage(t *testing.T) {
 	ctx := context.Background()
 	p, v := savedParents(t, db)
 
-	known := tailoring.Usage{Model: "claude-haiku-5-5", InputTokens: 9000, OutputTokens: 3000, CostMicroUSD: 2400, CostKnown: true}
-	unknown := tailoring.Usage{Model: "claude-future-9", InputTokens: 100, OutputTokens: 10}
+	known := usage.Usage{Model: "claude-haiku-5-5", InputTokens: 9000, OutputTokens: 3000, CostMicroUSD: 2400, CostKnown: true}
+	unknown := usage.Usage{Model: "claude-future-9", InputTokens: 100, OutputTokens: 10}
 	none := sampleTailored(t, "6f1c3e1a-0000-4000-8000-000000000011", p, v, savedAt)
 	withKnown := sampleTailored(t, "6f1c3e1a-0000-4000-8000-000000000012", p, v, savedAt.Add(time.Hour)).WithUsage(known)
 	withUnknown := sampleTailored(t, "6f1c3e1a-0000-4000-8000-000000000013", p, v, savedAt.Add(2*time.Hour)).WithUsage(unknown)

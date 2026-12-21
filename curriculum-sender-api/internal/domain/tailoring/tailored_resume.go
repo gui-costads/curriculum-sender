@@ -3,6 +3,7 @@ package tailoring
 import (
 	"errors"
 	"fmt"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 	"strings"
 	"time"
 
@@ -25,7 +26,7 @@ type Result struct {
 	JobLanguage    string
 	ResumeLanguage string
 	// What the call(s) consumed; the use case sums the attempts.
-	Usage Usage
+	Usage usage.Usage
 }
 
 // Translation says whether the job is in another language than the resume.
@@ -49,7 +50,7 @@ type TailoredResume struct {
 	jobDescription job.Description
 	content        Content
 	createdAt      time.Time
-	usage          Usage // zero: not recorded (saved before it existed)
+	usage          usage.Usage // zero: not recorded (saved before it existed)
 }
 
 // NewTailoredResume checks the result against the ResumeVersion it came from
@@ -103,12 +104,12 @@ func (t TailoredResume) CreatedAt() time.Time            { return t.createdAt }
 
 // Usage returns what generating it consumed; ok is false when it was saved
 // before usage was recorded.
-func (t TailoredResume) Usage() (u Usage, ok bool) { return t.usage, t.usage != Usage{} }
+func (t TailoredResume) Usage() (u usage.Usage, ok bool) { return t.usage, t.usage != usage.Usage{} }
 
 // WithUsage returns a copy with the stored usage, for repositories
 // restoring a record. The receiver is a copy (value receiver), so the
 // original stays as it was.
-func (t TailoredResume) WithUsage(u Usage) TailoredResume {
+func (t TailoredResume) WithUsage(u usage.Usage) TailoredResume {
 	t.usage = u
 	return t
 }

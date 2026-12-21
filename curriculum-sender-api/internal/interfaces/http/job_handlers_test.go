@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 	"net/http"
 	"strings"
 	"testing"
@@ -262,8 +263,8 @@ func TestGetJob_Coverage(t *testing.T) {
 // null, and a tailored resume saved before usage was recorded has none.
 func TestGetJob_Usage(t *testing.T) {
 	p := samplePosting(t)
-	known := sampleTailored(t, p).WithUsage(tailoring.Usage{Model: "claude-haiku-5-5", InputTokens: 9000, OutputTokens: 3000, CostMicroUSD: 2400, CostKnown: true})
-	unknown := sampleTailored(t, p).WithUsage(tailoring.Usage{Model: "claude-future-9", InputTokens: 100, OutputTokens: 10})
+	known := sampleTailored(t, p).WithUsage(usage.Usage{Model: "claude-haiku-5-5", InputTokens: 9000, OutputTokens: 3000, CostMicroUSD: 2400, CostKnown: true})
+	unknown := sampleTailored(t, p).WithUsage(usage.Usage{Model: "claude-future-9", InputTokens: 100, OutputTokens: 10})
 	none := sampleTailored(t, p)
 	reader := &fakeJobReader{detail: application.JobPostingDetail{Posting: p, Tailored: []tailoring.TailoredResume{known, unknown, none}}}
 

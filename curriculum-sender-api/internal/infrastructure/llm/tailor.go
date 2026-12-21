@@ -15,7 +15,7 @@ func (c *Claude) Tailor(ctx context.Context, req tailoring.Request) (tailoring.R
 	if err != nil {
 		return tailoring.Result{}, err
 	}
-	text, usage, err := c.ask(ctx, systemPrompt,
+	text, spent, err := c.ask(ctx, systemPrompt,
 		[]anthropic.BetaContentBlockParamUnion{anthropic.NewBetaTextBlock(msg)},
 		tailorSchema, tailoring.ErrTailorFailed)
 	if err != nil {
@@ -25,6 +25,6 @@ func (c *Claude) Tailor(ctx context.Context, req tailoring.Request) (tailoring.R
 	if err != nil {
 		return tailoring.Result{}, err
 	}
-	result.Usage = usage
+	result.Usage = spent
 	return result, nil
 }

@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 	"testing"
 	"time"
 
@@ -277,8 +278,8 @@ func TestTailorResumeForJob_RetriesOnceWithTheViolations(t *testing.T) {
 // The rejected attempt was paid for too: the saved usage counts both.
 func TestTailorResumeForJob_UsageCountsEveryAttempt(t *testing.T) {
 	first, second := fabricated(), honest()
-	first.Usage = tailoring.Usage{Model: "claude-haiku-5-5", InputTokens: 1000, OutputTokens: 400, CostMicroUSD: 300, CostKnown: true}
-	second.Usage = tailoring.Usage{Model: "claude-haiku-5-5", InputTokens: 1200, OutputTokens: 500, CostMicroUSD: 370, CostKnown: true}
+	first.Usage = usage.Usage{Model: "claude-haiku-5-5", InputTokens: 1000, OutputTokens: 400, CostMicroUSD: 300, CostKnown: true}
+	second.Usage = usage.Usage{Model: "claude-haiku-5-5", InputTokens: 1200, OutputTokens: 500, CostMicroUSD: 370, CostKnown: true}
 	svc, d := newTailoringService(t, true, first, second)
 
 	out, err := svc.TailorResumeForJob(context.Background(), TailorInput{URL: jobURL, Description: "text"})
@@ -286,7 +287,7 @@ func TestTailorResumeForJob_UsageCountsEveryAttempt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := tailoring.Usage{Model: "claude-haiku-5-5", InputTokens: 2200, OutputTokens: 900, CostMicroUSD: 670, CostKnown: true}
+	want := usage.Usage{Model: "claude-haiku-5-5", InputTokens: 2200, OutputTokens: 900, CostMicroUSD: 670, CostKnown: true}
 	if got, _ := out.Tailored.Usage(); got != want {
 		t.Errorf("usage = %+v, want %+v", got, want)
 	}

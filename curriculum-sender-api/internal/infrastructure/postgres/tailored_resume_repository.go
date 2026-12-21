@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -85,7 +86,7 @@ func (r *TailoredResumeRepository) ListByPosting(ctx context.Context, postingID 
 		if err != nil || model == nil || input == nil || output == nil {
 			return tr, err
 		}
-		u := tailoring.Usage{Model: *model, InputTokens: *input, OutputTokens: *output}
+		u := usage.Usage{Model: *model, InputTokens: *input, OutputTokens: *output}
 		if cost != nil {
 			u.CostMicroUSD, u.CostKnown = *cost, true
 		}

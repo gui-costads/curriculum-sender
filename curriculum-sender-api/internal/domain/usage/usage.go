@@ -1,9 +1,12 @@
-package tailoring
+// Package usage records what calls to the LLM consumed: tokens and the
+// estimated cost. Informative only: it never decides anything about a
+// resume. Its own package because both tailoring (a TailoredResume keeps
+// its usage) and the resume import use it, and tailoring already imports
+// resume.
+package usage
 
-// Usage is what generating a TailoredResume consumed at the LLM: tokens
-// and the estimated cost, summed over every call (the new attempt after
-// Fabrication costs money too). Informative only: it never decides
-// anything about the resume.
+// Usage is what one generation or import consumed at the LLM, summed over
+// every call (the new attempt after Fabrication costs money too).
 //
 // The cost is in millionths of a dollar (an integer: float sums drift) and
 // is computed by the adapter that knows the provider's prices, at the time

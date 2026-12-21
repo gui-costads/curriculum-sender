@@ -2,8 +2,7 @@ package llm
 
 import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
-
-	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/tailoring"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 )
 
 // price is a model's list price in millionths of a dollar per million
@@ -52,7 +51,7 @@ type attempt struct {
 // model that ran is billed at its own price and listed in
 // usage.iterations (the top-level usage only covers the last one); without
 // it, the top-level usage is the whole request.
-func usageOf(m *anthropic.BetaMessage) tailoring.Usage {
+func usageOf(m *anthropic.BetaMessage) usage.Usage {
 	var attempts []attempt
 	for _, it := range m.Usage.Iterations {
 		attempts = append(attempts, attempt{string(it.Model), it.InputTokens, it.OutputTokens,
@@ -63,7 +62,7 @@ func usageOf(m *anthropic.BetaMessage) tailoring.Usage {
 			m.Usage.CacheReadInputTokens + m.Usage.CacheCreationInputTokens}}
 	}
 
-	u := tailoring.Usage{Model: string(m.Model), CostKnown: true}
+	u := usage.Usage{Model: string(m.Model), CostKnown: true}
 	for _, a := range attempts {
 		u.InputTokens += a.input
 		u.OutputTokens += a.output

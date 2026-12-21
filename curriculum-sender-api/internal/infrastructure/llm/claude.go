@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"fmt"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
@@ -51,7 +52,7 @@ var (
 // unusable answer (refused, cut off, not matching the schema) is wrapped
 // with failed, the caller's domain error. Network errors, 429 and 5xx are
 // retried by the SDK itself before an error comes back.
-func (c *Claude) ask(ctx context.Context, system string, content []anthropic.BetaContentBlockParamUnion, s schema, failed error) (string, tailoring.Usage, error) {
+func (c *Claude) ask(ctx context.Context, system string, content []anthropic.BetaContentBlockParamUnion, s schema, failed error) (string, usage.Usage, error) {
 	params := anthropic.BetaMessageNewParams{
 		Model:     c.model,
 		MaxTokens: 16000,
@@ -73,10 +74,10 @@ func (c *Claude) ask(ctx context.Context, system string, content []anthropic.Bet
 	}
 	resp, err := c.client.Beta.Messages.New(ctx, params)
 	if err != nil {
-		return "", tailoring.Usage{}, classify(fmt.Errorf("calling Claude: %w", err))
+		return "", usage.Usage{}, classify(fmt.Errorf("calling Claude: %w", err))
 	}
 
-	usage := usageOf(resp) // a refused or cut-off answer is billed too
+	spent := usageOf(resp) // a refused or cut-off answer is billed too
 	// Only an answer that ended normally is read. Any other stop reason —
 	// refused, cut off, schema_enforcement_failed (models later than Claude
 	// 5.5: the output never matched the schema) or one added later — means
@@ -84,11 +85,11 @@ func (c *Claude) ask(ctx context.Context, system string, content []anthropic.Bet
 	switch resp.StopReason {
 	case anthropic.BetaStopReasonEndTurn:
 	case anthropic.BetaStopReasonRefusal:
-		return "", usage, fmt.Errorf("%w: Claude refused the request (%s)", failed, resp.StopDetails.Category)
+		return "", spent, fmt.Errorf("%w: Claude refused the request (%s)", failed, resp.StopDetails.Category)
 	case anthropic.BetaStopReasonMaxTokens:
-		return "", usage, fmt.Errorf("%w: answer cut off at max_tokens", failed)
+		return "", spent, fmt.Errorf("%w: answer cut off at max_tokens", failed)
 	default:
-		return "", usage, fmt.Errorf("%w: answer stopped with %q", failed, resp.StopReason)
+		return "", spent, fmt.Errorf("%w: answer stopped with %q", failed, resp.StopReason)
 	}
 
 	var text strings.Builder
@@ -97,5 +98,5 @@ func (c *Claude) ask(ctx context.Context, system string, content []anthropic.Bet
 			text.WriteString(b.Text)
 		}
 	}
-	return text.String(), usage, nil
+	return text.String(), spent, nil
 }

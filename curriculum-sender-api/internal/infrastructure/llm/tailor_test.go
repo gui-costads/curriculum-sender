@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -153,7 +154,7 @@ func TestTailor_ParsesTheAnswer(t *testing.T) {
 	}
 	// The fake answers 10 input and 20 output tokens from claude-opus-5-5:
 	// 10 × $4 + 20 × $20 per million = 440 millionths of a dollar.
-	want := tailoring.Usage{Model: "claude-opus-5-5", InputTokens: 10, OutputTokens: 20, CostMicroUSD: 440, CostKnown: true}
+	want := usage.Usage{Model: "claude-opus-5-5", InputTokens: 10, OutputTokens: 20, CostMicroUSD: 440, CostKnown: true}
 	if got.Usage != want {
 		t.Errorf("Usage = %+v, want %+v", got.Usage, want)
 	}

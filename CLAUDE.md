@@ -140,6 +140,7 @@ O que não dá para verificar mecanicamente (o sentido de uma frase reescrita) �
   - **Rascunho incompleto também volta:** a resposta traz `problems` (o resultado de `Validate()`, ex.: "name is required") para o Owner corrigir antes do `PUT`. Só falha de leitura/conversão é erro.
   - O mesmo `llm.Claude` implementa os dois ports (`tailoring.Tailor` e `resume.Converter`); os schemas de saída são montados em Go a partir de um único `resumeSchema` (`llm/schema.go`).
 - **Cobertura da vaga** (`tailoring.NewCoverage`, calculada em Go a cada leitura do detalhe, sem LLM e sem salvar nada): os termos da vaga, achados do mesmo jeito que a regra 7 (termos inconfundíveis + palavras com maiúscula no meio da frase), separados em `used` (no ajustado), `unused` (só no base), `missing` (termo inconfundível que o base não tem) e `unsure` (nome que o base não tem: tecnologia, empresa, cidade ou cargo — o Owner distingue). Mais repetidos primeiro; termo composto (`Spring/Spring`) conta pelas partes. Serve para o Owner ver o que poderia acrescentar **ao base, se for verdade** — o ajuste continua sem poder acrescentar. Limite: herda os da regra 7 (tecnologia em minúscula não é reconhecida; nomes de produto da empresa aparecem como termos). **Termos ignorados** (`tailoring.IgnoredTerms`): lista única do Owner (aparada, sem repetição em qualquer caixa, ordenada, até 200 termos de 100 caracteres), na tabela `coverage_ignored_terms`, trocada inteira numa transação; só filtra a cobertura — a verificação de invenção nunca a vê, então ignorar um termo não o deixa entrar num ajustado.
+- **Custo por geração** (`tailoring.Usage`): tokens e custo estimado de cada TailoredResume, **somando as tentativas** (a recusada por Fabrication também foi paga). O custo é calculado no adapter (`llm/pricing.go`, tabela da página de preços lida em 2026-12-21) **na hora da chamada**, em milionésimos de dólar (inteiro), e salvo — é o preço daquele dia, mesmo que a tabela mude. Com *fallback* do servidor, cada tentativa em `usage.iterations` é cobrada pelo preço do próprio modelo; Haiku 5.5 acima de 100 mil tokens de prompt usa o preço maior. Modelo fora da tabela ou tokens de cache = custo **desconhecido** (nunca um número errado); os tokens aparecem mesmo assim. Só informativo: não decide nada. A importação não guarda o uso (não salva nada). **Atualizar a tabela quando os preços ou modelos mudarem.**
 - **Fora do escopo por enquanto:** acompanhamento de candidatura (enviado, entrevista, recusado).
 
 ## Arquitetura (backend)
@@ -189,7 +190,7 @@ O domínio não depende de ninguém. Só o `cmd/api` conhece as implementações
 | `GET`/`PUT` | `/api/coverage/ignored-terms` | `{ "terms": [...] }` — a lista de termos que a cobertura não mostra; o `PUT` troca a lista inteira e responde com ela como ficou salva. `422` se inválida (termo longo demais, termos demais) |
 | `GET` | `/api/llm/status` | Confere o Claude **sem gastar**: `llm.Claude.Check` chama `GET /v1/models/{modelo}` (gratuito, não gera nada) → `200 {"status":"ok"}` (chave aceita e modelo existe) ou o mesmo `503` + `code` das rotas do Claude; modelo inexistente (erro de digitação no `ANTHROPIC_MODEL`) = `503 llm_model_unknown`. Crédito não aparece aí (só ao gerar: `llm_no_credit`). A tela de nova vaga confere ao abrir e avisa, sem travar o envio |
 
-`tailoredResume` = `{ id, resumeVersion, jobDescription, createdAt, resume }` (o `resume` no schema do TailoredResume). No `GET /api/jobs/{id}`, cada um traz também `coverage: { used, unused, missing, unsure }` (listas nunca `null`).
+`tailoredResume` = `{ id, resumeVersion, jobDescription, createdAt, resume, usage? }` (o `resume` no schema do TailoredResume; `usage` = `{ model, inputTokens, outputTokens, costMicroUsd }`, ausente nos salvos antes de existir, `costMicroUsd: null` = preço desconhecido). No `GET /api/jobs/{id}`, cada um traz também `coverage: { used, unused, missing, unsure }` (listas nunca `null`).
 
 **Erros de `/api/jobs`** (corpo sempre `{ "code": "...", "error": "...", "details": [...] }`; o mapeamento fica só em `interfaces/http/errors.go`). `error` é para pessoas e pode mudar de redação; `code` é estável e existe só onde o cliente precisa decidir algo — o front decide pelo `code`, nunca pelo texto:
 
@@ -359,6 +360,7 @@ Atualizado em 2026-12-21. O detalhe de cada parte está nas seções acima; aqui
 | Ignorar termos da cobertura | `tailoring.IgnoredTerms`, migration 0004, `GET/PUT /api/coverage/ignored-terms`, × no painel e lista para devolver; gravação conferida numa API ligada ao banco de teste (incl. `415` e `403` cross-site) | cf9e583 |
 | Busca na lista de vagas | `searchPostings` puro com testes, campo na lista com "N de M" e "Limpar busca"; no navegador, sem rota nova; conferido com a vaga real | 3b04c99 |
 | Modelo inexistente com `code` próprio | A Anthropic responde `404 not_found_error` ("model: <nome>") — visto ao vivo com um modelo inventado, consulta gratuita; `classify` → `upstream.ErrModelUnknown` → `503 llm_model_unknown`; mensagem no front manda conferir o `ANTHROPIC_MODEL` | 154d192 |
+| Custo por geração | `llm.usageOf` + tabela de preços (`pricing.go`), soma das tentativas no `TailoringService`, migration 0005, `usage` no detalhe e linha "Custo estimado" no front; vagas antigas ficam sem custo | 408eb0c |
 | Licença | MIT (`LICENSE`, copyright Guilherme Costa), citada no README | 3f60f72 |
 | README na raiz | Para quem clona: o que faz, a garantia de "nunca inventa", requisitos e custo, instalação (banco, `.env`, `ant auth login`, API, front), segurança, testes. Detalhes ficam aqui no CLAUDE.md, o README aponta para cá | 8614970 |
 | Erros do Claude legíveis | Domínio `upstream` (4 tipos), `llm.classify`, `503` com `code` próprio, mensagens em português compartilhadas no front (`api/llm-errors.ts`) | 4ea5b13 |
@@ -375,12 +377,13 @@ Fluxo real conferido: importação → salvar → vaga real → currículo ajust
 
 Em ordem do que eu faria primeiro; cada uma passa pelo fluxo acima (teste antes, revisão de segurança).
 
-1. **Custo por geração** — guardar `usage` (tokens) de cada chamada e mostrar o custo estimado no detalhe da vaga.
+1. **Fallback para Opus 5.6 e Sonnet 5.6** — a documentação de preços já lista esses modelos e o *fallback* do servidor os aceita, mas `llm/fallback.go` não os conhece: com `ANTHROPIC_MODEL` num deles, uma recusa vira `tailor_failed` em vez de outro modelo responder. Conferir as regras de saída estruturada para modelos depois do 5.5 antes de ligar.
 2. **Cache de prompt** — marcar prompt de sistema + currículo com `cache_control`; a nova tentativa e vagas seguidas ficam mais baratas.
-3. **Go servindo o front** (`embed`) — um binário só, mesma origem, CSP do front.
-4. **Carta de apresentação** — mesma ideia do ajuste, com as mesmas regras de "nunca inventa" (precisaria de regras próprias no domínio).
-5. **Capturas de tela no README** — mostrar o editor, a comparação ajustado × original e o PDF ajuda quem chega pelo GitHub a entender o projeto em segundos (com um currículo fictício, nunca o real).
-6. **e2e com Playwright** — o fluxo completo com um Claude falso.
-7. **Tema escuro** — os tokens já isolam as cores; um bloco `@media (prefers-color-scheme: dark)` na camada `tokens` trocaria a paleta inteira (tinta clara sobre papel escuro) sem tocar em componente.
-8. **Testes visuais** — com o Playwright (sugestão do e2e), capturas das telas comparadas a cada mudança pegariam regressão de estilo, que os testes atuais (pelo texto e pela estrutura) não pegam.
-9. **Exportar JSON legível** — além do `pg_dump` (binário, só o Postgres lê), um `GET /api/export` com todas as versões e vagas em JSON daria ao Owner os próprios dados num formato que qualquer ferramenta abre; restaurar a partir dele seria outra fatia.
+3. **Custo da importação e total do mês** — a importação também gasta e hoje não registra; um total por mês na lista de vagas mostraria o gasto acumulado contra o limite do Console.
+4. **Go servindo o front** (`embed`) — um binário só, mesma origem, CSP do front.
+5. **Carta de apresentação** — mesma ideia do ajuste, com as mesmas regras de "nunca inventa" (precisaria de regras próprias no domínio).
+6. **Capturas de tela no README** — mostrar o editor, a comparação ajustado × original e o PDF ajuda quem chega pelo GitHub a entender o projeto em segundos (com um currículo fictício, nunca o real).
+7. **e2e com Playwright** — o fluxo completo com um Claude falso.
+8. **Tema escuro** — os tokens já isolam as cores; um bloco `@media (prefers-color-scheme: dark)` na camada `tokens` trocaria a paleta inteira (tinta clara sobre papel escuro) sem tocar em componente.
+9. **Testes visuais** — com o Playwright (sugestão do e2e), capturas das telas comparadas a cada mudança pegariam regressão de estilo, que os testes atuais (pelo texto e pela estrutura) não pegam.
+10. **Exportar JSON legível** — além do `pg_dump` (binário, só o Postgres lê), um `GET /api/export` com todas as versões e vagas em JSON daria ao Owner os próprios dados num formato que qualquer ferramenta abre; restaurar a partir dele seria outra fatia.

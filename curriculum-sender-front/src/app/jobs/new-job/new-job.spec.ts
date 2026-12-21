@@ -62,7 +62,7 @@ describe('NewJob', () => {
     api.llm = failWith(503, { code: 'llm_auth', error: 'the LLM service rejected the API key' });
     const { page } = await render(api);
 
-    expect(page.querySelector('.llm-warning')?.textContent).toContain('recusou a chave');
+    expect(page.querySelector('.llm-warning')?.textContent).toContain('ausente ou foi recusada');
     expect(page.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
   });
 

@@ -73,9 +73,11 @@ func run() error {
 	jobRepo := postgres.NewJobRepository(db)
 	tailoredRepo := postgres.NewTailoredResumeRepository(db)
 	// One Claude client serves both ports (tailoring and import). It reads
-	// ANTHROPIC_API_KEY (or an `ant auth login` profile) by itself; a missing
-	// credential shows up on the first request that calls Claude.
-	claude := llm.New(envOr("ANTHROPIC_MODEL", llm.DefaultModel))
+	// ANTHROPIC_API_KEY (or an `ant auth login` profile) by itself.
+	model := envOr("ANTHROPIC_MODEL", llm.DefaultModel)
+	claude := llm.New(model)
+	// A missing key would otherwise show up only on the first job sent.
+	go checkClaude(ctx, claude, model)
 	tailoringSvc := application.NewTailoringService(
 		resumeRepo, jobRepo, fetcher.New(),
 		claude, tailoredRepo, time.Now,
@@ -128,6 +130,22 @@ func run() error {
 		return err
 	}
 	return nil
+}
+
+// checkClaude warns in the log, at startup, when Claude cannot be called:
+// no credential, a refused key, an unknown model, no network. It is the free
+// GET /v1/models call of /api/llm/status, run in a goroutine so a slow
+// network does not delay the server. The API starts either way: the base
+// resume and the history work without Claude.
+func checkClaude(ctx context.Context, claude *llm.Claude, model string) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	if err := claude.Check(ctx); err != nil {
+		slog.Warn("Claude cannot be called: generating and importing will fail until this is fixed (set ANTHROPIC_API_KEY or run `ant auth login`, check ANTHROPIC_MODEL)",
+			"model", model, "error", err)
+		return
+	}
+	slog.Info("Claude is reachable", "model", model)
 }
 
 // splitList reads a comma-separated list, ignoring empty items.

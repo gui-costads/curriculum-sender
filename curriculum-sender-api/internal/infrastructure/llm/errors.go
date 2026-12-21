@@ -25,6 +25,9 @@ func classify(err error) error {
 }
 
 func kindOf(err error) error {
+	if noCredentials(err) {
+		return upstream.ErrAuth
+	}
 	var apiErr *anthropic.Error
 	if !errors.As(err, &apiErr) {
 		var netErr *url.Error // no HTTP answer at all, after the SDK's retries
@@ -63,4 +66,14 @@ func noCredit(e *anthropic.Error) bool {
 	}
 	msg := strings.ToLower(e.Message)
 	return strings.Contains(msg, "credit balance") || strings.Contains(msg, "usage limits")
+}
+
+// noCredentials recognizes the SDK's error for "no API key and no `ant auth
+// login` profile", raised before any request is sent. The SDK has a
+// sentinel for it (auth.ErrNoCredentials), but in an internal package that
+// code outside the SDK cannot import, so only its fixed message tells. If
+// the wording changes, this falls back to the generic 500, and the startup
+// check in cmd/api still warns in the log.
+func noCredentials(err error) bool {
+	return strings.Contains(err.Error(), "no Anthropic credentials found")
 }

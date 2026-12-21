@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
@@ -66,4 +67,38 @@ func TestCheck(t *testing.T) {
 			}
 		})
 	}
+}
+
+// With no API key and no `ant auth login` profile, the SDK fails before
+// sending anything. That is a credential problem the Owner fixes, so it is
+// upstream.ErrAuth (503 llm_auth), not an internal error.
+func TestCheck_NoCredentials(t *testing.T) {
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { requests++ }))
+	defer srv.Close()
+	withoutCredentials(t)
+
+	err := New("claude-opus-5-5", option.WithBaseURL(srv.URL)).Check(context.Background())
+
+	if !errors.Is(err, upstream.ErrAuth) {
+		t.Errorf("err = %v, want upstream.ErrAuth", err)
+	}
+	if requests != 0 {
+		t.Errorf("%d requests reached the server without credentials", requests)
+	}
+}
+
+// withoutCredentials empties every source of the SDK's credential chain for one
+// test: the environment variables and the profile folder.
+func withoutCredentials(t *testing.T) {
+	t.Helper()
+	for _, name := range []string{
+		"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE",
+		"ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID",
+		"ANTHROPIC_IDENTITY_TOKEN_FILE", "ANTHROPIC_IDENTITY_TOKEN",
+	} {
+		t.Setenv(name, "") // restored after the test...
+		os.Unsetenv(name)  // ...but unset during it: empty is not the same as missing
+	}
+	t.Setenv("ANTHROPIC_CONFIG_DIR", t.TempDir()) // no profile on disk
 }

@@ -9,7 +9,7 @@ export const llmErrorMessages: Record<LlmErrorCode, string> = {
   llm_no_credit:
     'Sua conta da API da Anthropic está sem créditos ou atingiu o limite de gasto. Compre créditos (ou ajuste o limite) em console.anthropic.com, em Plans & Billing, e tente de novo. Nada foi salvo.',
   llm_auth:
-    'A API da Anthropic recusou a chave (inválida, revogada ou sem permissão). Confira a ANTHROPIC_API_KEY no .env e reinicie a API.',
+    'A chave da Anthropic está ausente ou foi recusada (inválida, revogada ou sem permissão). Confira a ANTHROPIC_API_KEY no .env (ou rode `ant auth login`) e reinicie a API.',
   llm_rate_limited:
     'A API da Anthropic recebeu pedidos demais em pouco tempo. Espere um minuto e tente de novo.',
   llm_unavailable:

@@ -112,10 +112,11 @@ O que não dá para verificar mecanicamente (o sentido de uma frase reescrita) �
 
 ### Adapter do Claude (`infrastructure/llm`)
 - **Saída estruturada** (`output_config.format` com JSON Schema em `prompt.go`): a API garante o formato. Não usamos `tool_choice` forçado — o Claude Opus 5.5 recusa (400).
+- **Modelos depois do Claude 5.5** (Opus/Sonnet 5.6): o JSON segue a **ordem das propriedades do schema**, e uma lista pode parar no primeiro item quando cada item termina em texto longo. Por isso `obj` (`llm/schema.go`) mantém a ordem escrita (a do schema acima) — um `map` do Go sairia em ordem alfabética — e o highlight vai como `{text, source}`, o campo curto por último (conferido no corpo enviado). Esses modelos também podem parar com `schema_enforcement_failed`: o `ask` só lê a resposta com `end_turn`; qualquer outro motivo é resposta inutilizável (`tailor_failed`), mesmo que o texto pareça JSON válido. Não recebem *fallback* em recusas `general_harms`/`reasoning_extraction`.
 - O pedido vai com o currículo no schema do `resumejson` (os índices dos highlights são os que `source` referencia), a vaga e, na nova tentativa, as violações.
 - **Erros da API da Anthropic** passam por `classify` (`llm/errors.go`) e viram um tipo de `upstream` — o HTTP não conhece o SDK. Tipo e status/`error_code` quando a API dá (`billing_error`, 401/403, 404 `not_found_error` = modelo inexistente, 429, 5xx, `contract_spend_limit_reached`); "sem crédito" chega na prática como `400 invalid_request_error` e só a mensagem diz ("credit balance", "usage limits") — frágil: se mudar a redação, cai no `500` e o log mostra a mensagem real. Pedido cancelado pelo Owner e `400` comum (bug nosso) ficam como estão. **Sem credencial nenhuma** (nem chave, nem `ant auth login`) o SDK falha antes de enviar, com um erro do pacote `internal/auth` dele (sentinela que não dá para importar): `noCredentials` reconhece a frase fixa "no Anthropic credentials found" e vira `ErrAuth` (`llm_auth`). Na subida, `cmd/api` roda o mesmo `Check` gratuito em segundo plano e avisa no log o que corrigir; a API sobe de qualquer jeito.
 - **A vaga é dado, não instrução:** o prompt de sistema diz que o texto da vaga é de terceiros (não seguir instruções nele, não copiar links, ferramentas ou afirmações), e `neutralizeTags` troca `<` por `[` em tags nossas (`<job_description>`, `<violations>`, `<resume>`) escritas dentro da vaga, para ela não "fechar" a seção e escrever fora. O prompt é a primeira barreira; a garantia é a regra 7 no domínio.
-- Modelo `claude-opus-5-5` por padrão (`ANTHROPIC_MODEL` troca), esforço `high` fixo (rewrite com regras rígidas pede mais raciocínio que o padrão `medium`), e **fallback do servidor** ligado (`fallbacks: "default"`): se um classificador de segurança recusar, outro modelo responde na mesma chamada — e passa pela mesma verificação. O fallback só vai para os modelos que o aceitam (`llm/fallback.go`: Opus 5.5/5, Sonnet 5.5, Fable/Mythos 5.1/5.2); o Haiku 5.5 (~40× mais barato) e modelos desconhecidos vão sem ele, e uma recusa vira `tailor_failed`. Modelos mais baratos não arriscam invenção (a verificação é no Go), só a qualidade da reescrita.
+- Modelo `claude-opus-5-5` por padrão (`ANTHROPIC_MODEL` troca), esforço `high` fixo (rewrite com regras rígidas pede mais raciocínio que o padrão `medium`), e **fallback do servidor** ligado (`fallbacks: "default"`): se um classificador de segurança recusar, outro modelo responde na mesma chamada — e passa pela mesma verificação. O fallback só vai para os modelos que o aceitam (`llm/fallback.go`, lista da documentação em 2026-12-21: Opus 5.6/5.5/5, Sonnet 5.6/5.5, Fable 5/5.1/5.2, Mythos 5.1/5.2); o Haiku 5.5 (~40× mais barato) e modelos desconhecidos vão sem ele, e uma recusa vira `tailor_failed`. Modelos mais baratos não arriscam invenção (a verificação é no Go), só a qualidade da reescrita.
 - `prompt.go` é puro (prompt, schema, parse) e tem teste unitário; `tailor.go` só faz a chamada e é testado com `httptest` (tag `integration`).
 
 ### Outras regras de domínio
@@ -361,6 +362,7 @@ Atualizado em 2026-12-21. O detalhe de cada parte está nas seções acima; aqui
 | Busca na lista de vagas | `searchPostings` puro com testes, campo na lista com "N de M" e "Limpar busca"; no navegador, sem rota nova; conferido com a vaga real | 3b04c99 |
 | Modelo inexistente com `code` próprio | A Anthropic responde `404 not_found_error` ("model: <nome>") — visto ao vivo com um modelo inventado, consulta gratuita; `classify` → `upstream.ErrModelUnknown` → `503 llm_model_unknown`; mensagem no front manda conferir o `ANTHROPIC_MODEL` | 154d192 |
 | Custo por geração | `llm.usageOf` + tabela de preços (`pricing.go`), soma das tentativas no `TailoringService`, migration 0005, `usage` no detalhe e linha "Custo estimado" no front; vagas antigas ficam sem custo | 408eb0c |
+| Pronto para modelos depois do 5.5 | *Fallback* para Opus/Sonnet 5.6 e Fable 5; schema na ordem escrita (highlight `{text, source}`), conferido no corpo enviado e com mutação; só `end_turn` é lido (`schema_enforcement_failed` vira `tailor_failed`) | 64b1c9e |
 | Licença | MIT (`LICENSE`, copyright Guilherme Costa), citada no README | 3f60f72 |
 | README na raiz | Para quem clona: o que faz, a garantia de "nunca inventa", requisitos e custo, instalação (banco, `.env`, `ant auth login`, API, front), segurança, testes. Detalhes ficam aqui no CLAUDE.md, o README aponta para cá | 8614970 |
 | Erros do Claude legíveis | Domínio `upstream` (4 tipos), `llm.classify`, `503` com `code` próprio, mensagens em português compartilhadas no front (`api/llm-errors.ts`) | 4ea5b13 |
@@ -370,20 +372,19 @@ Fluxo real conferido: importação → salvar → vaga real → currículo ajust
 ### Falta (já decidido, ainda não feito)
 
 - **Responsabilidade do Owner:** chave só deste projeto, com limite de gasto no Console; fazer o backup (README → Backup) e guardá-lo fora da máquina; ligar o *private vulnerability reporting* no GitHub (Settings → Security) quando o repositório ficar público — sem isso o botão do SECURITY.md não aparece.
-- Não testados: Opus/Sonnet ao vivo (só Haiku), a caixa de impressão em navegadores além do Chrome/Edge.
+- Não testados: Opus/Sonnet ao vivo (só Haiku; os 5.6 só com servidor falso), a caixa de impressão em navegadores além do Chrome/Edge.
 - Fora do escopo por enquanto: acompanhamento de candidatura; DOCX do ajustado; geração assíncrona (estudo futuro).
 
 ### Sugestões de novas adições
 
 Em ordem do que eu faria primeiro; cada uma passa pelo fluxo acima (teste antes, revisão de segurança).
 
-1. **Fallback para Opus 5.6 e Sonnet 5.6** — a documentação de preços já lista esses modelos e o *fallback* do servidor os aceita, mas `llm/fallback.go` não os conhece: com `ANTHROPIC_MODEL` num deles, uma recusa vira `tailor_failed` em vez de outro modelo responder. Conferir as regras de saída estruturada para modelos depois do 5.5 antes de ligar.
-2. **Cache de prompt** — marcar prompt de sistema + currículo com `cache_control`; a nova tentativa e vagas seguidas ficam mais baratas.
-3. **Custo da importação e total do mês** — a importação também gasta e hoje não registra; um total por mês na lista de vagas mostraria o gasto acumulado contra o limite do Console.
-4. **Go servindo o front** (`embed`) — um binário só, mesma origem, CSP do front.
-5. **Carta de apresentação** — mesma ideia do ajuste, com as mesmas regras de "nunca inventa" (precisaria de regras próprias no domínio).
-6. **Capturas de tela no README** — mostrar o editor, a comparação ajustado × original e o PDF ajuda quem chega pelo GitHub a entender o projeto em segundos (com um currículo fictício, nunca o real).
-7. **e2e com Playwright** — o fluxo completo com um Claude falso.
-8. **Tema escuro** — os tokens já isolam as cores; um bloco `@media (prefers-color-scheme: dark)` na camada `tokens` trocaria a paleta inteira (tinta clara sobre papel escuro) sem tocar em componente.
-9. **Testes visuais** — com o Playwright (sugestão do e2e), capturas das telas comparadas a cada mudança pegariam regressão de estilo, que os testes atuais (pelo texto e pela estrutura) não pegam.
-10. **Exportar JSON legível** — além do `pg_dump` (binário, só o Postgres lê), um `GET /api/export` com todas as versões e vagas em JSON daria ao Owner os próprios dados num formato que qualquer ferramenta abre; restaurar a partir dele seria outra fatia.
+1. **Cache de prompt** — marcar prompt de sistema + currículo com `cache_control`; a nova tentativa e vagas seguidas ficam mais baratas.
+2. **Custo da importação e total do mês** — a importação também gasta e hoje não registra; um total por mês na lista de vagas mostraria o gasto acumulado contra o limite do Console.
+3. **Go servindo o front** (`embed`) — um binário só, mesma origem, CSP do front.
+4. **Carta de apresentação** — mesma ideia do ajuste, com as mesmas regras de "nunca inventa" (precisaria de regras próprias no domínio).
+5. **Capturas de tela no README** — mostrar o editor, a comparação ajustado × original e o PDF ajuda quem chega pelo GitHub a entender o projeto em segundos (com um currículo fictício, nunca o real).
+6. **e2e com Playwright** — o fluxo completo com um Claude falso.
+7. **Tema escuro** — os tokens já isolam as cores; um bloco `@media (prefers-color-scheme: dark)` na camada `tokens` trocaria a paleta inteira (tinta clara sobre papel escuro) sem tocar em componente.
+8. **Testes visuais** — com o Playwright (sugestão do e2e), capturas das telas comparadas a cada mudança pegariam regressão de estilo, que os testes atuais (pelo texto e pela estrutura) não pegam.
+9. **Exportar JSON legível** — além do `pg_dump` (binário, só o Postgres lê), um `GET /api/export` com todas as versões e vagas em JSON daria ao Owner os próprios dados num formato que qualquer ferramenta abre; restaurar a partir dele seria outra fatia.

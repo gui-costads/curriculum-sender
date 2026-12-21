@@ -132,3 +132,15 @@ h4 {
     display: inline;
   }
 }
+
+/* Word diff: what the rewrite added (in the text) and dropped (in the
+   margin), in the editor's red, as a proofreader would mark a proof. */
+.rewritten ins {
+  text-decoration: none;
+  background: var(--mark-wash);
+}
+
+.original del {
+  text-decoration-color: var(--mark);
+  color: var(--mark);
+}

@@ -65,6 +65,33 @@ describe('TailoredView', () => {
     expect(pair.querySelector('.original')?.textContent).toContain('Cut costs by 40%');
   });
 
+  // What the rewrite changed, word by word: added words in the rewritten text,
+  // dropped words in the original.
+  it('marks the words the rewrite changed', async () => {
+    const page = await render({ tailored, original });
+
+    const pair = page.querySelector('.highlight')!;
+    const marked = (sel: string, tag: string) =>
+      [...pair.querySelectorAll(`${sel} ${tag}`)].map((e) => e.textContent?.trim());
+    expect(marked('.rewritten', 'ins')).toEqual(['Reduced']);
+    expect(marked('.original', 'del')).toEqual(['Cut']);
+  });
+
+  it('marks nothing when the original is unavailable', async () => {
+    const page = await render({ tailored });
+
+    expect(page.querySelector('.highlight ins')).toBeNull();
+  });
+
+  it('never renders a marked highlight as HTML', async () => {
+    const evil = structuredClone(tailored);
+    evil.experiences[0].highlights[0].text = 'Cut costs <img src=x onerror="alert(1)"> by 40%';
+    const page = await render({ tailored: evil, original });
+
+    expect(page.querySelector('img')).toBeNull();
+    expect(page.querySelector('.rewritten')?.textContent).toContain('<img src=x');
+  });
+
   it('shows education and languages', async () => {
     const page = await render({ tailored, original });
 

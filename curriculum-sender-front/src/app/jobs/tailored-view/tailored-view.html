@@ -34,9 +34,30 @@
         <ul class="highlights">
           @for (h of item.highlights; track $index) {
             <li class="highlight">
-              <p class="rewritten">{{ h.text }}</p>
-              @if (h.original !== null) {
-                <p class="original"><span class="label">Original:</span> {{ h.original }}</p>
+              @if (h.diff; as diff) {
+                <!-- Each piece is its own element and carries its own spaces:
+                     Angular drops the whitespace-only text between elements. -->
+                <p class="rewritten">
+                  @for (s of diff.rewritten; track $index) {
+                    @if (s.changed) {
+                      <ins>{{ s.text }}</ins>
+                    } @else {
+                      <span>{{ s.text }}</span>
+                    }
+                  }
+                </p>
+                <p class="original">
+                  <span class="label">Original: </span>
+                  @for (s of diff.original; track $index) {
+                    @if (s.changed) {
+                      <del>{{ s.text }}</del>
+                    } @else {
+                      <span>{{ s.text }}</span>
+                    }
+                  }
+                </p>
+              } @else {
+                <p class="rewritten">{{ h.text }}</p>
               }
             </li>
           }

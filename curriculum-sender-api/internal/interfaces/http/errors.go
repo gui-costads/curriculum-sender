@@ -82,6 +82,7 @@ var upstreamCodes = []struct {
 }{
 	{upstream.ErrNoCredit, "llm_no_credit"},
 	{upstream.ErrAuth, "llm_auth"},
+	{upstream.ErrModelUnknown, "llm_model_unknown"},
 	{upstream.ErrRateLimited, "llm_rate_limited"},
 	{upstream.ErrDown, "llm_unavailable"},
 }

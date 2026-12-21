@@ -66,6 +66,17 @@ describe('NewJob', () => {
     expect(page.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
   });
 
+  it('warns when the configured model does not exist', async () => {
+    const api = new FakeApi();
+    api.llm = failWith(503, {
+      code: 'llm_model_unknown',
+      error: 'the configured LLM model does not exist',
+    });
+    const { page } = await render(api);
+
+    expect(page.querySelector('.llm-warning')?.textContent).toContain('ANTHROPIC_MODEL');
+  });
+
   it('says it could not check when the error is not a known Claude one', async () => {
     const api = new FakeApi();
     api.llm = failWith(500, { error: 'internal error' });
@@ -184,6 +195,7 @@ describe('NewJob', () => {
     ['Claude failed', 502, { code: 'tailor_failed', error: 'x' }, 'não conseguiu gerar'],
     ['no credit', 503, { code: 'llm_no_credit', error: 'x' }, 'créditos'],
     ['key rejected', 503, { code: 'llm_auth', error: 'x' }, 'ANTHROPIC_API_KEY'],
+    ['model unknown', 503, { code: 'llm_model_unknown', error: 'x' }, 'ANTHROPIC_MODEL'],
     ['rate limited', 503, { code: 'llm_rate_limited', error: 'x' }, 'Espere'],
     ['Claude down', 503, { code: 'llm_unavailable', error: 'x' }, 'fora do ar'],
     ['unknown', 500, { error: 'internal error' }, 'internal error'],

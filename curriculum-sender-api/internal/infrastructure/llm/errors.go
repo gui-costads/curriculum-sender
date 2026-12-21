@@ -42,6 +42,10 @@ func kindOf(err error) error {
 		return upstream.ErrNoCredit
 	case apiErr.StatusCode == 401 || apiErr.StatusCode == 403:
 		return upstream.ErrAuth
+	// The routes we call are fixed (messages, models/{model}): a 404 there
+	// can only be the model name, and the API says "model: <name>".
+	case apiErr.StatusCode == 404 && apiErr.Type() == anthropic.ErrorTypeNotFoundError:
+		return upstream.ErrModelUnknown
 	case apiErr.StatusCode == 429:
 		return upstream.ErrRateLimited
 	case apiErr.StatusCode >= 500: // 500, 503, 529 overloaded

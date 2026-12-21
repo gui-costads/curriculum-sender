@@ -35,9 +35,9 @@ func TestCheck(t *testing.T) {
 		{"overloaded", 529,
 			`{"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}`,
 			upstream.ErrDown, true},
-		{"unknown model is an error, not Claude being unavailable", 404,
+		{"unknown model (a typo in ANTHROPIC_MODEL)", 404,
 			`{"type": "error", "error": {"type": "not_found_error", "message": "model: claude-typo"}}`,
-			nil, true},
+			upstream.ErrModelUnknown, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -61,9 +61,6 @@ func TestCheck(t *testing.T) {
 			}
 			if tt.wantKind != nil && !errors.Is(err, tt.wantKind) {
 				t.Errorf("err = %v, want kind %v", err, tt.wantKind)
-			}
-			if tt.wantErr && tt.wantKind == nil && errors.Is(err, upstream.ErrUnavailable) {
-				t.Errorf("err = %v: an unknown model is our configuration, not an unavailable Claude", err)
 			}
 		})
 	}

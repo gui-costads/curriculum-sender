@@ -1,5 +1,7 @@
 # curriculum-sender
 
+[![CI](https://github.com/gui-costads/curriculum-sender/actions/workflows/ci.yml/badge.svg)](https://github.com/gui-costads/curriculum-sender/actions/workflows/ci.yml)
+
 Cole o link de uma vaga e receba o **seu currículo ajustado para ela**, pronto
 para salvar em PDF. O ajuste é feito pelo Claude (Anthropic) e **nunca inventa**:
 só reorganiza, filtra e reescreve o que você mesmo escreveu no seu currículo base.
@@ -46,7 +48,7 @@ As regras completas estão no [CLAUDE.md](CLAUDE.md#regra-inegociável-o-ajuste-
 
 | | Versão | Para quê |
 |---|---|---|
-| [Go](https://go.dev/dl/) | 1.26+ | API |
+| [Go](https://go.dev/dl/) | 1.26+ (o próprio `go` baixa a 1.26.12, com correções de segurança) | API |
 | [Node.js](https://nodejs.org/) | 24.15+ (ou 22.22.3+) | front (Angular 22) |
 | [PostgreSQL](https://www.postgresql.org/download/) | qualquer versão suportada | dados |
 | Conta na [Claude Platform](https://platform.claude.com) | com créditos | o ajuste e a importação |

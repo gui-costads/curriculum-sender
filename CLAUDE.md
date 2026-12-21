@@ -221,7 +221,7 @@ Não há login (ADR 0001): quem alcança a API age como o Owner. Por isso a API 
 
 ## Stack e convenções técnicas
 
-- **Go 1.26**, roteamento com `net/http` padrão (`http.ServeMux` com padrões `METHOD /path/{id}`).
+- **Go 1.26**, com `toolchain go1.26.12` no `go.mod`: o comando `go` baixa e usa essa versão corrigida mesmo onde só a 1.26.1 está instalada (o `govulncheck` achou vulnerabilidades chamadas pelo código na 1.26.1). Subir o `toolchain` quando sair correção de segurança. Roteamento com `net/http` padrão (`http.ServeMux` com padrões `METHOD /path/{id}`).
 - **Postgres:** driver `github.com/jackc/pgx/v5` (pool `pgxpool`); SQL escrito à mão nos repositórios, sempre com parâmetros `$1`; timestamps `timestamptz` em UTC. IDs: o número sequencial quando a entidade é única por instalação (ResumeVersion); `uuid` quando houver várias (JobPosting, TailoredResume).
 - **Formato JSON do currículo:** definido **uma vez** em `internal/domain/resume/resumejson` (base: `Marshal`/`Unmarshal`; ajustado: `MarshalTailored`/`UnmarshalTailored`, que reaproveitam o base e só mudam o highlight) e usado pela API, pelo `jsonb` e pelo LLM. As structs do domínio não têm tags `json`.
 - **IDs `uuid`:** gerados e validados por `internal/domain/ident` (stdlib, sem dependência). ID vindo de fora (rota, banco) passa por `job.ParseID` antes de chegar ao SQL.
@@ -309,6 +309,8 @@ npx ng build                # build de produção, com CSP
 npx ng serve                # http://localhost:4200, /api vai para a API em :8080
 ```
 
+**CI** (`.github/workflows/ci.yml`, a cada push na `main` e em pull request): gofmt, vet, testes unitários + integração (Postgres descartável do próprio job), `govulncheck`; `npm ci`, `npm audit`, `ng test`, `ng build`. Segurança: token só de leitura, actions fixadas por SHA de commit (tag pode ser movida), `persist-credentials: false`, nenhum segredo, nunca o modo `llm`. Para atualizar uma action: pegar o SHA da nova tag com `git ls-remote` e trocar SHA + comentário.
+
 Antes de considerar uma tarefa concluída: `gofmt`, `go vet` e `go test ./...` passando (e, no front, `ng test`, `ng build` e `npm audit`).
 
 ## Fluxo de trabalho com o Claude
@@ -337,6 +339,7 @@ Atualizado em 2026-12-12. O detalhe de cada parte está nas seções acima; aqui
 | Segurança da API | Só `127.0.0.1`, checagem de `Host`, CSRF da stdlib, cabeçalhos, limites de corpo/tempo | 87cb71f |
 | Front | Angular 22 zoneless: histórico + comparação ajustado × original, nova vaga, editor/importação do currículo, PDF pelo navegador | 448ac37 → 084042f |
 | Segredos no Claude Code | `.claude/settings.json` nega ler/editar `.env` | 299a3ff |
+| CI e Go corrigido | GitHub Actions com os mesmos checks do "concluída" + `govulncheck`; `toolchain go1.26.12` e `x/net` 0.64.0 (o scan achou vulnerabilidades chamadas pelo código na 1.26.1) | 7b08b83, 93a8497 |
 | Licença | MIT (`LICENSE`, copyright Guilherme Costa), citada no README | 3f60f72 |
 | README na raiz | Para quem clona: o que faz, a garantia de "nunca inventa", requisitos e custo, instalação (banco, `.env`, `ant auth login`, API, front), segurança, testes. Detalhes ficam aqui no CLAUDE.md, o README aponta para cá | 8614970 |
 | Erros do Claude legíveis | Domínio `upstream` (4 tipos), `llm.classify`, `503` com `code` próprio, mensagens em português compartilhadas no front (`api/llm-errors.ts`) | 4ea5b13 |
@@ -346,7 +349,6 @@ Fluxo real conferido: importação → salvar → vaga real → currículo ajust
 ### Falta (já decidido, ainda não feito)
 
 - **Responsabilidade do Owner:** chave só deste projeto, com limite de gasto no Console.
-- `govulncheck` fora do fluxo de verificação.
 - Não testados: Opus/Sonnet ao vivo (só Haiku), a caixa de impressão em navegadores além do Chrome/Edge.
 - Fora do escopo por enquanto: acompanhamento de candidatura; DOCX do ajustado; geração assíncrona (estudo futuro).
 
@@ -354,14 +356,15 @@ Fluxo real conferido: importação → salvar → vaga real → currículo ajust
 
 Em ordem do que eu faria primeiro; cada uma passa pelo fluxo acima (teste antes, revisão de segurança).
 
-1. **CI no GitHub Actions** — `gofmt`, `go vet`, `go test` (com Postgres de serviço), `ng test`, `ng build`, `npm audit`, `govulncheck`. Pega regressão sem depender do WSL.
-2. **Conferir a chave sem gastar** — `GET /v1/models` da Anthropic é gratuito e já diz se a chave vale; uma rota `GET /api/llm/status` deixaria o front avisar *antes* de enviar a vaga (crédito não aparece aí; esse continua no `llm_no_credit`).
-3. **Chave ausente com `llm_auth`** — hoje, sem `ANTHROPIC_API_KEY` e sem `ant auth login`, o erro do SDK ainda vira `500`; melhor checar na subida da API e avisar no log, e responder `llm_auth`.
-4. **Cobertura da vaga** — calcular em Go (sem LLM) quais termos da vaga o ajustado cobre e quais o base não tem; mostra ao Owner o que ele poderia acrescentar *de verdade* ao currículo base.
-5. **Custo por geração** — guardar `usage` (tokens) de cada chamada e mostrar o custo estimado no detalhe da vaga.
-6. **Cache de prompt** — marcar prompt de sistema + currículo com `cache_control`; a nova tentativa e vagas seguidas ficam mais baratas.
-7. **Aviso de alterações não salvas** em `/curriculo` — hoje um rascunho importado se perde ao trocar de página.
-8. **Go servindo o front** (`embed`) — um binário só, mesma origem, CSP do front.
-9. **Carta de apresentação** — mesma ideia do ajuste, com as mesmas regras de "nunca inventa" (precisaria de regras próprias no domínio).
-10. **Capturas de tela no README** — mostrar o editor, a comparação ajustado × original e o PDF ajuda quem chega pelo GitHub a entender o projeto em segundos (com um currículo fictício, nunca o real).
-11. **e2e com Playwright** — o fluxo completo com um Claude falso.
+1. **Conferir a chave sem gastar** — `GET /v1/models` da Anthropic é gratuito e já diz se a chave vale; uma rota `GET /api/llm/status` deixaria o front avisar *antes* de enviar a vaga (crédito não aparece aí; esse continua no `llm_no_credit`).
+2. **Chave ausente com `llm_auth`** — hoje, sem `ANTHROPIC_API_KEY` e sem `ant auth login`, o erro do SDK ainda vira `500`; melhor checar na subida da API e avisar no log, e responder `llm_auth`.
+3. **Dependabot** — abre pull requests sozinho quando sai versão nova do Go, das dependências Go/npm e das actions (inclusive os SHAs fixados); com o CI, cada atualização já chega testada. Teria evitado ficar meses na 1.26.1.
+4. **SECURITY.md** — como avisar o Owner em particular sobre uma falha (GitHub *private vulnerability reporting*), em vez de uma issue pública.
+5. **Cobertura da vaga** — calcular em Go (sem LLM) quais termos da vaga o ajustado cobre e quais o base não tem; mostra ao Owner o que ele poderia acrescentar *de verdade* ao currículo base.
+6. **Custo por geração** — guardar `usage` (tokens) de cada chamada e mostrar o custo estimado no detalhe da vaga.
+7. **Cache de prompt** — marcar prompt de sistema + currículo com `cache_control`; a nova tentativa e vagas seguidas ficam mais baratas.
+8. **Aviso de alterações não salvas** em `/curriculo` — hoje um rascunho importado se perde ao trocar de página.
+9. **Go servindo o front** (`embed`) — um binário só, mesma origem, CSP do front.
+10. **Carta de apresentação** — mesma ideia do ajuste, com as mesmas regras de "nunca inventa" (precisaria de regras próprias no domínio).
+11. **Capturas de tela no README** — mostrar o editor, a comparação ajustado × original e o PDF ajuda quem chega pelo GitHub a entender o projeto em segundos (com um currículo fictício, nunca o real).
+12. **e2e com Playwright** — o fluxo completo com um Claude falso.

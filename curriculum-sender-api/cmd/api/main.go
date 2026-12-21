@@ -1,6 +1,7 @@
 // Command api is the composition root: it reads configuration, wires the
 // concrete adapters together and starts the HTTP server. It holds no
-// business logic, which is why it has no unit tests of its own.
+// business logic; only the server it builds (address and timeouts) is
+// tested, in main_test.go, because that is its security boundary.
 package main
 
 import (
@@ -37,11 +38,8 @@ func main() {
 }
 
 func run() error {
-	port := envOr("HTTP_PORT", "8080")
-	// Only this machine by default: there is no login (ADR 0001), so whoever
-	// reaches the port is treated as the Owner. Exposing it is a choice.
-	host := envOr("HTTP_HOST", "127.0.0.1")
-	addr := net.JoinHostPort(host, port)
+	addr := listenAddr()
+	host, _, _ := net.SplitHostPort(addr)
 	// Names accepted in the Host header (DNS rebinding protection); add the
 	// server name here if you expose the API on purpose.
 	allowedHosts := append(slices.Clone(api.DefaultAllowedHosts), splitList(os.Getenv("HTTP_ALLOWED_HOSTS"))...)
@@ -86,22 +84,10 @@ func run() error {
 	// docx.Text is a plain function: it is the dependency itself.
 	importer := application.NewImportService(claude, docx.Text)
 
-	srv := &http.Server{
-		// addr, never ":"+port: an empty host means every network interface,
-		// and the Host check alone does not stop another machine on the
-		// network (it can send "Host: localhost").
-		Addr: addr,
-		Handler: api.NewRouter(
-			api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude},
-			api.Config{AllowedHosts: allowedHosts},
-		),
-		// Without a header timeout a slow client could hold a connection forever.
-		ReadHeaderTimeout: 5 * time.Second,
-		// The whole request (headers + body, an upload included) must arrive
-		// within a minute. No WriteTimeout: POST /api/jobs waits for Claude.
-		ReadTimeout: time.Minute,
-		IdleTimeout: 2 * time.Minute,
-	}
+	srv := newServer(addr, api.NewRouter(
+		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude},
+		api.Config{AllowedHosts: allowedHosts},
+	))
 
 	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
 		slog.Warn("the API is reachable from other machines and has no login: anyone who reaches it acts as the Owner", "host", host)
@@ -130,6 +116,31 @@ func run() error {
 		return err
 	}
 	return nil
+}
+
+// listenAddr is where the API listens: HTTP_HOST and HTTP_PORT. Only this
+// machine by default: there is no login (ADR 0001), so whoever reaches the
+// port is treated as the Owner. Exposing it is a choice.
+func listenAddr() string {
+	return net.JoinHostPort(envOr("HTTP_HOST", "127.0.0.1"), envOr("HTTP_PORT", "8080"))
+}
+
+// newServer builds the HTTP server on addr. It is separate from run (and
+// tested) because it holds the listening address and the timeouts.
+func newServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		// addr, never ":"+port: an empty host means every network interface,
+		// and the Host check alone does not stop another machine on the
+		// network (it can send "Host: localhost").
+		Addr:    addr,
+		Handler: handler,
+		// Without a header timeout a slow client could hold a connection forever.
+		ReadHeaderTimeout: 5 * time.Second,
+		// The whole request (headers + body, an upload included) must arrive
+		// within a minute. No WriteTimeout: POST /api/jobs waits for Claude.
+		ReadTimeout: time.Minute,
+		IdleTimeout: 2 * time.Minute,
+	}
 }
 
 // checkClaude warns in the log, at startup, when Claude cannot be called:

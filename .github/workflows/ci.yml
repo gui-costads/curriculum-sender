@@ -1,0 +1,104 @@
+# Runs on every push and pull request the checks CLAUDE.md asks for before
+# a task is done. Never calls the real Claude API (tag `llm`) and uses no
+# secrets: a pull request from a fork runs with the same (lack of) access.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege: the jobs only read the code. The GITHUB_TOKEN cannot
+# push, comment or change anything.
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the older run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API (Go)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: curriculum-sender-api
+
+    # A throwaway Postgres that lives only during this job. Its password is
+    # not a secret: the database is reachable only from the job and is
+    # destroyed with it.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: curriculum_sender_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL_TEST: postgres://ci:ci@localhost:5432/curriculum_sender_test?sslmode=disable
+
+    steps:
+      # Actions are pinned to a full commit SHA, not a tag: a tag can be moved
+      # to other code by whoever controls the action's repository.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # no token left in .git for later steps
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: curriculum-sender-api/go.mod
+          cache-dependency-path: curriculum-sender-api/go.sum
+
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Run gofmt -w on:"; echo "$unformatted"; exit 1
+          fi
+
+      - name: go vet
+        run: go vet -tags=integration ./...
+
+      - name: Unit and integration tests
+        run: go test -tags=integration ./...
+
+      # Known vulnerabilities in the dependencies and the standard library
+      # that the code actually calls. Version pinned for the same reason as
+      # the actions.
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  front:
+    name: Front (Angular)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: curriculum-sender-front
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: curriculum-sender-front/package-lock.json
+
+      # Exactly the lockfile, and no install scripts (.npmrc ignore-scripts).
+      - run: npm ci
+      - run: npm audit
+      - run: npx ng test --watch=false
+      - run: npx ng build

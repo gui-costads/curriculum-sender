@@ -6,6 +6,8 @@ import { ApiError } from '../../api/api.models';
 import { ApiService, apiError } from '../../api/api.service';
 import { llmErrorMessages } from '../../api/llm-errors';
 import { httpUrl } from '../../shared/safe-url';
+import { PageHeader } from '../../shared/ui/page-header';
+import { ProblemBox } from '../../shared/ui/problem-box';
 
 /** What the Owner reads for each API error code. */
 const errorMessages: Record<NonNullable<ApiError['code']>, string> = {
@@ -28,7 +30,7 @@ const errorMessages: Record<NonNullable<ApiError['code']>, string> = {
  */
 @Component({
   selector: 'app-new-job',
-  imports: [FormField],
+  imports: [FormField, PageHeader, ProblemBox],
   templateUrl: './new-job.html',
   styleUrl: './new-job.css',
 })

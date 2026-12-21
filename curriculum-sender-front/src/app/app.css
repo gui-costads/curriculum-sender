@@ -1,44 +1,73 @@
-header {
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border);
-}
-
-h1 {
-  margin: 0;
-  font-size: 1.25rem;
-}
-
-main {
-  max-width: 72rem;
-  margin: 0 auto;
-  padding: var(--space-4);
-}
-
-h1 a {
-  color: inherit;
-  text-decoration: none;
-}
-
-header {
+/* A masthead: name on the left, sections on the right, closed by a double
+   rule (thick + thin) like the top of a printed page. */
+.masthead {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: end;
   justify-content: space-between;
   gap: var(--space-3);
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-4) var(--space-2);
+  border-bottom: 3px solid var(--rule-strong);
+  box-shadow: 0 4px 0 -3px var(--rule-strong); /* the thin second rule */
+}
+
+.brand {
+  display: grid;
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.brand-name {
+  margin: 0;
+  line-height: 1.1;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-style: italic;
+  letter-spacing: -0.02em;
+}
+
+.brand-note {
+  font-family: var(--font-mono);
+  font-size: var(--size-label);
+  color: var(--ink-soft);
 }
 
 nav {
   display: flex;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 
 nav a {
-  color: var(--muted);
+  padding-bottom: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--size-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   text-decoration: none;
+  color: var(--ink-soft);
+  border-bottom: 2px solid transparent;
+}
+
+nav a:hover {
+  color: var(--ink);
+}
+
+nav a.active {
+  color: var(--mark);
+  border-bottom-color: var(--mark);
+}
+
+main {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4);
 }
 
 /* Printing (the resume page's "Baixar PDF"): only the page content. */
 @media print {
-  header {
+  .masthead {
     display: none;
   }
 
@@ -46,9 +75,4 @@ nav a {
     max-width: none;
     padding: 0;
   }
-}
-
-nav a.active {
-  color: var(--accent);
-  font-weight: 600;
 }

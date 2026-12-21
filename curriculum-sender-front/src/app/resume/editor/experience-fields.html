@@ -1,0 +1,74 @@
+<fieldset>
+  <legend>Experiência</legend>
+  @for (exp of experiences(); track $index; let i = $index) {
+    <div class="experience item">
+      <div class="field-grid">
+        <div class="field">
+          <label [for]="'exp-' + i + '-company'">Empresa</label>
+          <input [id]="'exp-' + i + '-company'" data-field="company" [formField]="exp.company" />
+          <app-field-errors [field]="exp.company" />
+        </div>
+        <div class="field">
+          <label [for]="'exp-' + i + '-role'">Cargo</label>
+          <input [id]="'exp-' + i + '-role'" data-field="role" [formField]="exp.role" />
+          <app-field-errors [field]="exp.role" />
+        </div>
+        <div class="field">
+          <label [for]="'exp-' + i + '-start'">Início</label>
+          <input
+            [id]="'exp-' + i + '-start'"
+            class="date"
+            placeholder="AAAA-MM"
+            inputmode="numeric"
+            data-field="startDate"
+            [formField]="exp.startDate"
+          />
+          <app-field-errors [field]="exp.startDate" />
+        </div>
+        <div class="field">
+          <label [for]="'exp-' + i + '-end'"
+            >Fim <span class="hint">vazio = emprego atual</span></label
+          >
+          <input
+            [id]="'exp-' + i + '-end'"
+            class="date"
+            placeholder="AAAA-MM"
+            inputmode="numeric"
+            data-field="endDate"
+            [formField]="exp.endDate"
+          />
+          <app-field-errors [field]="exp.endDate" />
+        </div>
+      </div>
+
+      <p class="sub">Conquistas e responsabilidades</p>
+      <ol class="highlights">
+        @for (h of exp.highlights; track $index; let j = $index) {
+          <li class="highlight row">
+            <textarea
+              rows="3"
+              [attr.aria-label]="'Conquista ' + (j + 1)"
+              [formField]="h"
+            ></textarea>
+            <button
+              type="button"
+              class="remove-highlight btn-quiet btn-danger"
+              (click)="removeHighlight(exp, j)"
+            >
+              Remover
+            </button>
+          </li>
+        }
+      </ol>
+      <div class="item-actions">
+        <button type="button" class="add-highlight btn-quiet" (click)="addHighlight(exp)">
+          + Conquista
+        </button>
+        <button type="button" class="remove-experience btn-quiet btn-danger" (click)="remove(i)">
+          Remover experiência
+        </button>
+      </div>
+    </div>
+  }
+  <button type="button" class="add-experience btn-quiet" (click)="add()">+ Experiência</button>
+</fieldset>

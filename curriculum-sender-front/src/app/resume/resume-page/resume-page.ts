@@ -1,19 +1,23 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
-import { FormField, form, submit } from '@angular/forms/signals';
+import { form, submit } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { ResumeVersion } from '../../api/api.models';
 import { ApiService, apiError } from '../../api/api.service';
 import { llmErrorMessage } from '../../api/llm-errors';
-import { FieldErrors } from '../../shared/field-errors';
+import { PageHeader } from '../../shared/ui/page-header';
+import { ProblemBox } from '../../shared/ui/problem-box';
 import { EditableResume, emptyResume, fromEditable, toEditable } from '../editable';
+import { CertificationFields } from '../editor/certification-fields';
+import { EducationFields } from '../editor/education-fields';
+import { ExperienceFields } from '../editor/experience-fields';
+import { IdentityFields } from '../editor/identity-fields';
+import { LanguageFields } from '../editor/language-fields';
+import { SkillsFields } from '../editor/skills-fields';
+import { checkImportFiles } from '../import-files';
+import { ImportPanel } from '../import-panel/import-panel';
 import { resumeSchema } from '../resume-schema';
-
-// The API's limits, checked before uploading so the Owner gets the answer
-// at once (the API checks again).
-const MAX_FILES = 5;
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 const importErrors: Record<number, string> = {
   415: 'Só são aceitos arquivos PDF e DOCX.',
@@ -27,17 +31,29 @@ interface Problem {
   details: string[];
 }
 
-type List = 'skills' | 'experiences' | 'education' | 'certifications' | 'languages';
-
 /**
- * The base resume: edit it, import PDF/DOCX into it as a draft, and save it
- * (each save is a new, immutable ResumeVersion). An import never saves: the
- * Owner reviews the draft first, because the base is what every tailored
- * resume is checked against.
+ * The base resume page. It owns the state and talks to the API: load the
+ * active version, import PDF/DOCX as a draft, save a new version. Each part
+ * of the form is its own component that receives its piece of the form
+ * (a FieldTree) and edits it; none of them knows the API.
+ *
+ * An import never saves: the Owner reviews the draft first, because the base
+ * is what every tailored resume is checked against.
  */
 @Component({
   selector: 'app-resume-page',
-  imports: [FormField, FieldErrors, DatePipe],
+  imports: [
+    DatePipe,
+    PageHeader,
+    ProblemBox,
+    ImportPanel,
+    IdentityFields,
+    SkillsFields,
+    ExperienceFields,
+    EducationFields,
+    CertificationFields,
+    LanguageFields,
+  ],
   templateUrl: './resume-page.html',
   styleUrl: './resume-page.css',
 })
@@ -54,7 +70,6 @@ export class ResumePage {
   protected readonly status = signal<string | null>(null);
   protected readonly problem = signal<Problem | null>(null);
   protected readonly importNotice = signal<{ problems: string[] } | null>(null);
-  private readonly files = signal<File[]>([]);
 
   constructor() {
     this.api.getResume().subscribe({
@@ -75,72 +90,6 @@ export class ResumePage {
       },
     });
   }
-
-  // --- lists ---
-
-  protected addSkill() {
-    this.update((m) => ({ ...m, skills: [...m.skills, ''] }));
-  }
-  protected addLink() {
-    this.update((m) => ({
-      ...m,
-      contact: { ...m.contact, links: [...m.contact.links, { label: '', url: '' }] },
-    }));
-  }
-  protected removeLink(i: number) {
-    this.update((m) => ({
-      ...m,
-      contact: { ...m.contact, links: m.contact.links.filter((_, j) => j !== i) },
-    }));
-  }
-  protected addExperience() {
-    const blank = { company: '', role: '', startDate: '', endDate: '', highlights: [''] };
-    this.update((m) => ({ ...m, experiences: [...m.experiences, blank] }));
-  }
-  protected addHighlight(exp: number) {
-    this.updateExperience(exp, (e) => ({ ...e, highlights: [...e.highlights, ''] }));
-  }
-  protected removeHighlight(exp: number, i: number) {
-    this.updateExperience(exp, (e) => ({
-      ...e,
-      highlights: e.highlights.filter((_, j) => j !== i),
-    }));
-  }
-  protected addEducation() {
-    this.update((m) => ({
-      ...m,
-      education: [...m.education, { institution: '', degree: '', startDate: '', endDate: '' }],
-    }));
-  }
-  protected addCertification() {
-    this.update((m) => ({
-      ...m,
-      certifications: [...m.certifications, { name: '', issuer: '', date: '' }],
-    }));
-  }
-  protected addLanguage() {
-    this.update((m) => ({ ...m, languages: [...m.languages, { name: '', level: '' }] }));
-  }
-  protected remove(list: List, i: number) {
-    this.update((m) => ({ ...m, [list]: (m[list] as unknown[]).filter((_, j) => j !== i) }));
-  }
-
-  // The form is built around the model signal: changing the model is how
-  // items are added or removed, and the form follows.
-  private update(change: (m: EditableResume) => EditableResume) {
-    this.model.update(change);
-  }
-  private updateExperience(
-    i: number,
-    change: (e: EditableResume['experiences'][number]) => EditableResume['experiences'][number],
-  ) {
-    this.update((m) => ({
-      ...m,
-      experiences: m.experiences.map((e, j) => (j === i ? change(e) : e)),
-    }));
-  }
-
-  // --- save ---
 
   protected async save(event: Event): Promise<void> {
     event.preventDefault();
@@ -178,30 +127,13 @@ export class ResumePage {
     }
   }
 
-  // --- import ---
-
-  protected selectFiles(event: Event) {
-    this.files.set([...((event.target as HTMLInputElement).files ?? [])]);
-  }
-
-  protected async importFiles(): Promise<void> {
+  protected async importFiles(files: File[]): Promise<void> {
     if (this.importing()) {
       return;
     }
     this.status.set(null);
-    this.problem.set(null);
-    const files = this.files();
-    const tooBig = files.filter((f) => f.size > MAX_FILE_BYTES).map((f) => f.name);
-    if (files.length === 0) {
-      this.problem.set({ message: 'Escolha ao menos um arquivo PDF ou DOCX.', details: [] });
-      return;
-    }
-    if (files.length > MAX_FILES) {
-      this.problem.set({ message: `Envie até ${MAX_FILES} arquivos por vez.`, details: [] });
-      return;
-    }
-    if (tooBig.length) {
-      this.problem.set({ message: 'Cada arquivo pode ter até 10 MiB.', details: tooBig });
+    this.problem.set(checkImportFiles(files));
+    if (this.problem()) {
       return;
     }
 

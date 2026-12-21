@@ -6,7 +6,7 @@
     <p class="headline">{{ resume.headline }}</p>
   }
   @if (resume.summary) {
-    <p>{{ resume.summary }}</p>
+    <p class="summary">{{ resume.summary }}</p>
   }
 </section>
 
@@ -24,13 +24,12 @@
 @if (experiences().length) {
   <section>
     <h4>Experiência</h4>
+    <p class="columns" aria-hidden="true"><span>Ajustado para a vaga</span><span>Original</span></p>
     @for (item of experiences(); track $index) {
       <article class="experience">
         <header>
           <strong>{{ item.experience.role }}</strong> · {{ item.experience.company }}
-          <span class="muted">{{
-            period(item.experience.startDate, item.experience.endDate)
-          }}</span>
+          <span class="when">{{ period(item.experience.startDate, item.experience.endDate) }}</span>
         </header>
         <ul class="highlights">
           @for (h of item.highlights; track $index) {
@@ -50,11 +49,11 @@
 @if (resume.education.length) {
   <section>
     <h4>Formação</h4>
-    <ul>
+    <ul class="plain">
       @for (e of resume.education; track $index) {
         <li>
           {{ e.degree }} · {{ e.institution }}
-          <span class="muted">{{ period(e.startDate, e.endDate) }}</span>
+          <span class="when">{{ period(e.startDate, e.endDate) }}</span>
         </li>
       }
     </ul>
@@ -64,10 +63,10 @@
 @if (resume.certifications.length) {
   <section>
     <h4>Certificações</h4>
-    <ul>
+    <ul class="plain">
       @for (c of resume.certifications; track $index) {
         <li>
-          {{ c.name }} · {{ c.issuer }} <span class="muted">{{ c.date }}</span>
+          {{ c.name }} · {{ c.issuer }} <span class="when">{{ c.date }}</span>
         </li>
       }
     </ul>
@@ -77,7 +76,7 @@
 @if (resume.languages.length) {
   <section>
     <h4>Idiomas</h4>
-    <ul>
+    <ul class="plain">
       @for (l of resume.languages; track $index) {
         <li>{{ l.name }} — {{ l.level }}</li>
       }

@@ -1,151 +1,27 @@
-.meta,
-.hint {
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-.import,
-fieldset {
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  padding: var(--space-3);
-  margin: 0 0 var(--space-3);
-}
-
-h3 {
-  margin: 0 0 var(--space-2);
-  font-size: 1rem;
-}
-
-legend {
-  font-weight: 600;
-  padding: 0 var(--space-1);
-}
-
 .editor {
-  max-width: 56rem;
+  max-width: 52rem;
+  counter-reset: section; /* numbers the fieldsets: 01 Identificação, 02 Contato... */
 }
 
-fieldset {
-  display: grid;
-  gap: var(--space-2);
-}
-
-label {
-  font-weight: 600;
-}
-
-.sub {
-  margin: var(--space-2) 0 0;
-  font-weight: 600;
-}
-
-input,
-textarea {
-  font: inherit;
-  padding: var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: 0.375rem;
-  min-width: 0;
-}
-
-.item {
-  border-top: 1px solid var(--border);
-  padding-top: var(--space-3);
-  display: grid;
-  gap: var(--space-2);
-}
-
-.grid {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-}
-
-.row input,
-.row textarea {
-  flex: 1 1 12rem;
-}
-
-.skills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.skill {
-  display: inline-flex;
-  align-items: center;
-}
-
-.skill input {
-  width: 10rem;
-}
-
-.link-button,
-.danger-button,
-.secondary {
-  font: inherit;
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  justify-self: start;
-}
-
-.link-button {
-  color: var(--accent);
-}
-
-.danger-button {
-  color: var(--danger);
-}
-
-.secondary {
-  margin-left: var(--space-2);
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--accent);
-  border-radius: 0.375rem;
-  color: var(--accent);
-}
-
+app-import-panel,
 .import-notice {
-  border: 1px solid var(--accent);
-  border-radius: 0.5rem;
-  padding: var(--space-2) var(--space-3);
-  margin-bottom: var(--space-3);
+  display: block;
+  max-width: 52rem;
+  margin-bottom: var(--space-4);
 }
 
-.error {
-  color: var(--danger);
-  border: 1px solid var(--danger);
-  border-radius: 0.375rem;
-  padding: var(--space-2) var(--space-3);
+/* Saving stays in reach at the bottom of the screen on a long form. */
+.save-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--rule-strong);
+  background: var(--paper);
 }
 
-.success {
-  color: #1a7f37;
-  font-weight: 600;
-}
-
-.save {
-  font: inherit;
-  font-weight: 600;
-  padding: var(--space-2) var(--space-4);
-  border: 0;
-  border-radius: 0.375rem;
-  background: var(--accent);
-  color: #fff;
-  cursor: pointer;
-}
-
-.save:disabled {
-  opacity: 0.6;
-  cursor: progress;
+.save-bar p {
+  margin: 0;
 }

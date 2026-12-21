@@ -1,52 +1,101 @@
 section {
-  margin-bottom: var(--space-4);
+  margin-top: var(--space-5);
 }
 
-h3,
+h3 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+/* Section titles in the margin style of the rest of the app. */
 h4 {
-  margin: 0 0 var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--rule-strong);
+  font-family: var(--font-mono);
+  font-size: var(--size-label);
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .headline {
-  font-weight: 600;
+  margin: var(--space-1) 0 var(--space-3);
+  font-style: italic;
+  font-size: 1.125rem;
 }
 
-.muted {
-  color: var(--muted);
-  font-size: 0.875rem;
+.summary {
+  max-width: 44rem;
+}
+
+.when {
   margin-left: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  color: var(--ink-soft);
 }
 
 .skills {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-3);
   list-style: none;
   padding: 0;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
 }
 
-.skills li {
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: 999px;
+/* "Go / PostgreSQL / Docker": separated like an index, not as pills. */
+.skills li:not(:last-child)::after {
+  content: '/';
+  margin-left: var(--space-3);
+  color: var(--rule);
+}
+
+.plain {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--size-label);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
 }
 
 .experience {
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.experience header {
+  margin-bottom: var(--space-2);
 }
 
 .highlights {
   list-style: none;
   padding: 0;
+  margin: 0;
 }
 
-/* Rewritten text and its original side by side on wide screens. */
+/* The rewritten text on the left; its original in the margin, like a
+   proofreader's note. */
 .highlight {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
+  grid-template-columns: 3fr 2fr;
+  gap: var(--space-4);
   padding: var(--space-2) 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--rule);
 }
 
 .highlight p {
@@ -54,15 +103,32 @@ h4 {
 }
 
 .original {
-  color: var(--muted);
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--mark);
+  font-size: var(--size-small);
+  color: var(--ink-soft);
 }
 
+/* The two-column header says it on wide screens; the label says it when
+   the columns stack. */
 .label {
-  font-weight: 600;
+  display: none;
+  font-family: var(--font-mono);
+  font-size: var(--size-label);
+  text-transform: uppercase;
 }
 
 @media (max-width: 40rem) {
+  .columns {
+    display: none;
+  }
+
   .highlight {
     grid-template-columns: 1fr;
+    gap: var(--space-2);
+  }
+
+  .label {
+    display: inline;
   }
 }

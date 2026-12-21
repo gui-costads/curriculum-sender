@@ -1,29 +1,23 @@
-<a routerLink="/vagas">← Vagas</a>
+<a class="back meta" routerLink="/vagas">← Vagas</a>
 
 @if (detail.isLoading()) {
-  <p>Carregando…</p>
+  <p class="working">Carregando…</p>
 } @else if (notFound()) {
-  <p role="alert">Vaga não encontrada.</p>
+  <app-problem-box message="Vaga não encontrada." />
 } @else if (detail.error()) {
-  <p role="alert">Não consegui carregar a vaga. Confira se a API está rodando.</p>
+  <app-problem-box message="Não consegui carregar a vaga. Confira se a API está rodando." />
 } @else if (detail.hasValue()) {
   @let posting = detail.value().jobPosting;
   @let tailoredResumes = detail.value().tailoredResumes;
 
-  <h2>{{ posting.title || 'Vaga sem título' }}</h2>
-  <p class="meta">
-    @if (posting.company) {
-      {{ posting.company }} ·
+  <app-page-header [title]="posting.title || 'Vaga sem título'" [kicker]="posting.company">
+    @if (current(); as tailored) {
+      <a class="pdf btn btn-primary" [routerLink]="['/vagas', posting.id, 'curriculo', tailored.id]"
+        >Baixar PDF</a
+      >
     }
-    @let link = httpUrl(posting.url);
-    @if (link) {
-      <a class="external" [href]="link" target="_blank" rel="noopener noreferrer">{{
-        posting.url
-      }}</a>
-    } @else {
-      <span>{{ posting.url }}</span>
-    }
-  </p>
+  </app-page-header>
+  <p class="meta"><app-external-link [url]="posting.url" /></p>
 
   @if (tailoredResumes.length > 1) {
     <nav class="generations" aria-label="Currículos gerados para esta vaga">
@@ -46,10 +40,9 @@
     <p class="meta">
       Gerado em {{ tailored.createdAt | date: 'dd/MM/yyyy HH:mm' }} a partir da versão
       {{ tailored.resumeVersion }} do currículo.
-      <a class="pdf" [routerLink]="['/vagas', posting.id, 'curriculo', tailored.id]">Baixar PDF</a>
     </p>
     @if (original.error()) {
-      <p role="status">
+      <p role="status" class="notice">
         Não consegui carregar o currículo original; os textos originais não aparecem.
       </p>
     }
@@ -62,6 +55,6 @@
       <p class="description">{{ tailored.jobDescription }}</p>
     </details>
   } @else {
-    <p>Nenhum currículo gerado para esta vaga.</p>
+    <p class="lede">Nenhum currículo gerado para esta vaga.</p>
   }
 }

@@ -1,29 +1,48 @@
-ul {
+/* A ledger: the date in its own column, then what was sent. */
+.ledger {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-li {
+.ledger li {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.date {
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  color: var(--ink-soft);
+  padding-top: 0.3rem;
+}
+
+.entry {
   display: grid;
   gap: var(--space-1);
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--border);
+  min-width: 0;
 }
 
 .detail {
-  font-weight: 600;
-  color: var(--accent);
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-decoration: none;
 }
 
-.meta,
-.external,
-.external-text {
-  font-size: 0.875rem;
-  color: var(--muted);
-  overflow-wrap: anywhere;
+.detail:hover {
+  text-decoration: underline;
 }
 
-[role='alert'] {
-  color: var(--danger);
+.company {
+  font-style: italic;
+}
+
+@media (max-width: 36rem) {
+  .ledger li {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
 }

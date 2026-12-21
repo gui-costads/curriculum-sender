@@ -1,7 +1,10 @@
 import { Component, input } from '@angular/core';
 import { FieldTree } from '@angular/forms/signals';
 
-/** A field's validation messages, once the Owner has touched it (or tried to save). */
+/**
+ * A field's validation messages, once the Owner has touched it (or tried to
+ * save). Styled by the global .field-error class.
+ */
 @Component({
   selector: 'app-field-errors',
   template: `
@@ -12,13 +15,6 @@ import { FieldTree } from '@angular/forms/signals';
           {{ e.message }}
         }
       </p>
-    }
-  `,
-  styles: `
-    .field-error {
-      color: var(--danger);
-      font-size: 0.875rem;
-      margin: 0;
     }
   `,
 })

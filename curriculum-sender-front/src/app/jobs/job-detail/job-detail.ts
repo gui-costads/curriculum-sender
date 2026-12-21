@@ -4,13 +4,15 @@ import { Component, computed, inject, input, linkedSignal } from '@angular/core'
 import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../api/api.service';
-import { httpUrl } from '../../shared/safe-url';
+import { ExternalLink } from '../../shared/ui/external-link';
+import { PageHeader } from '../../shared/ui/page-header';
+import { ProblemBox } from '../../shared/ui/problem-box';
 import { TailoredView } from '../tailored-view/tailored-view';
 
 /** One job posting: its tailored resumes, each compared with its source. */
 @Component({
   selector: 'app-job-detail',
-  imports: [RouterLink, DatePipe, TailoredView],
+  imports: [RouterLink, DatePipe, TailoredView, PageHeader, ProblemBox, ExternalLink],
   templateUrl: './job-detail.html',
   styleUrl: './job-detail.css',
 })
@@ -47,6 +49,4 @@ export class JobDetail {
     const error = this.detail.error();
     return error instanceof HttpErrorResponse && error.status === 404;
   });
-
-  protected readonly httpUrl = httpUrl;
 }

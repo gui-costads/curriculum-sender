@@ -1,24 +1,418 @@
-/* Global styles: design tokens as CSS custom properties, used by every
-   component's own (scoped) stylesheet. No UI library (decision Q33). */
-:root {
-  --text: #1f2328;
-  --muted: #59636e;
-  --bg: #ffffff;
-  --border: #d1d9e0;
-  --accent: #0969da;
-  --danger: #d1242f;
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 1rem;
-  --space-4: 1.5rem;
-  font-family: system-ui, sans-serif;
-  color: var(--text);
-  background: var(--bg);
-  line-height: 1.5;
+/*
+ * Global styles, in cascade layers. A later layer wins over an earlier one
+ * whatever the selector's specificity, and every component's own (scoped)
+ * stylesheet is unlayered, so it wins over all of them:
+ *
+ *   tokens → base → ui → component styles
+ *
+ * tokens: the only place with raw values (colors, fonts, sizes).
+ * base:   plain HTML elements (body, headings, links, inputs).
+ * ui:     shared classes (.btn, .notice, .meta...) used by many components.
+ *
+ * The look is a proof sheet: warm paper, near-black ink, serif text,
+ * monospaced labels and dates, hairline rules, square corners, no shadows,
+ * and a single editor's red for what matters. No UI library, no web fonts
+ * (nothing loaded from other domains; the CSP stays strict).
+ */
+@layer tokens, base, ui;
+
+@layer tokens {
+  :root {
+    --paper: #f3efe6;
+    --paper-raised: #fbf9f4;
+    --ink: #1d1b17;
+    --ink-soft: #5d574c;
+    --rule: #cdc4b2;
+    --rule-strong: #1d1b17;
+    --mark: #a8361a; /* editor's red: actions, current item, errors */
+    --mark-wash: #f1ddd2;
+    --ok: #3d5a1c;
+
+    --font-text: 'Charter', 'Bitstream Charter', 'Sitka Text', Cambria, Georgia, serif;
+    --font-mono: 'Cascadia Mono', 'SF Mono', ui-monospace, Consolas, 'Liberation Mono', monospace;
+
+    --size-small: 0.8125rem;
+    --size-label: 0.75rem;
+
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 1rem;
+    --space-4: 1.5rem;
+    --space-5: 2.5rem;
+  }
 }
 
-body {
-  margin: 0;
+@layer base {
+  :root {
+    font-family: var(--font-text);
+    font-size: 1.0625rem;
+    line-height: 1.55;
+    color: var(--ink);
+    background: var(--paper);
+  }
+
+  body {
+    margin: 0;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+  }
+
+  h2 {
+    font-size: 2rem;
+  }
+
+  h3 {
+    font-size: 1.25rem;
+  }
+
+  a {
+    color: var(--ink);
+    text-decoration-color: var(--mark);
+    text-underline-offset: 0.2em;
+  }
+
+  a:hover {
+    color: var(--mark);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--mark);
+    outline-offset: 2px;
+  }
+
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+    padding: var(--space-2);
+    border: 1px solid var(--rule);
+    border-radius: 0;
+    background: var(--paper-raised);
+    min-width: 0;
+  }
+
+  input:focus,
+  textarea:focus {
+    border-color: var(--ink);
+  }
+
+  input[aria-invalid='true'] {
+    border-color: var(--mark);
+  }
+
+  /* The file picker's own button, in the app's button style. */
+  ::file-selector-button {
+    margin-right: var(--space-3);
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid var(--ink);
+    border-radius: 0;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: var(--size-label);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+
+  ::file-selector-button:hover {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  ::placeholder {
+    color: var(--ink-soft);
+    opacity: 0.7;
+  }
+
+  textarea {
+    resize: vertical;
+  }
+
+  label {
+    font-family: var(--font-mono);
+    font-size: var(--size-label);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  fieldset {
+    margin: 0 0 var(--space-5);
+    padding: 0;
+    border: 0;
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  /* Section titles of a form: "01 — Identificação". The number comes from a
+     counter the form resets (see .editor). */
+  legend {
+    width: 100%;
+    padding: 0 0 var(--space-2);
+    margin-bottom: var(--space-3);
+    border-bottom: 1px solid var(--rule-strong);
+    font-size: 1.25rem;
+    font-weight: 700;
+  }
+
+  legend::before {
+    counter-increment: section;
+    content: counter(section, decimal-leading-zero) ' — ';
+    font-family: var(--font-mono);
+    font-size: var(--size-small);
+    font-weight: 400;
+    color: var(--mark);
+    vertical-align: 0.15em;
+  }
+
+  details > summary {
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: var(--size-label);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+}
+
+@layer ui {
+  /* --- text --- */
+
+  .meta,
+  .kicker {
+    font-family: var(--font-mono);
+    font-size: var(--size-small);
+    color: var(--ink-soft);
+  }
+
+  .kicker {
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--mark);
+  }
+
+  .hint {
+    margin: 0;
+    font-size: var(--size-small);
+    color: var(--ink-soft);
+    text-transform: none;
+    letter-spacing: 0;
+    font-family: var(--font-text);
+    font-style: italic;
+  }
+
+  .lede {
+    max-width: 40rem;
+    color: var(--ink-soft);
+  }
+
+  .sub {
+    margin: var(--space-2) 0 0;
+    font-family: var(--font-mono);
+    font-size: var(--size-label);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+  }
+
+  .working::before {
+    content: '';
+    display: inline-block;
+    width: 0.6em;
+    height: 0.6em;
+    margin-right: var(--space-2);
+    background: var(--mark);
+    animation: blink 1s steps(2) infinite;
+  }
+
+  @keyframes blink {
+    to {
+      visibility: hidden;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .working::before {
+      animation: none;
+    }
+  }
+
+  .success {
+    font-family: var(--font-mono);
+    font-size: var(--size-small);
+    color: var(--ok);
+  }
+
+  /* --- buttons --- */
+
+  .btn {
+    font-family: var(--font-mono);
+    font-size: var(--size-label);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--ink);
+    border-radius: 0;
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-block;
+  }
+
+  .btn:hover {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .btn-primary {
+    background: var(--ink);
+    color: var(--paper);
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .btn-primary:hover {
+    background: var(--mark);
+    border-color: var(--mark);
+  }
+
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: progress;
+  }
+
+  .btn:disabled:hover {
+    background: transparent;
+    color: var(--ink);
+  }
+
+  .btn-primary:disabled:hover {
+    background: var(--ink);
+    color: var(--paper);
+    border-color: var(--ink);
+  }
+
+  /* A text button: for adding and removing items inside a form. */
+  .btn-quiet {
+    justify-self: start;
+    font-family: var(--font-mono);
+    font-size: var(--size-small);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--rule);
+    text-underline-offset: 0.25em;
+    cursor: pointer;
+  }
+
+  .btn-quiet:hover {
+    color: var(--mark);
+    text-decoration-color: var(--mark);
+  }
+
+  .btn-danger {
+    color: var(--ink-soft);
+  }
+
+  /* --- boxes --- */
+
+  .notice {
+    padding: var(--space-3);
+    border-left: 3px solid var(--ink);
+    background: var(--paper-raised);
+  }
+
+  .notice > :first-child {
+    margin-top: 0;
+  }
+
+  .notice > :last-child {
+    margin-bottom: 0;
+  }
+
+  .notice-problem {
+    border-left-color: var(--mark);
+    background: var(--mark-wash);
+  }
+
+  .panel {
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--rule);
+    background: var(--paper-raised);
+  }
+
+  .panel h3 {
+    margin: 0 0 var(--space-1);
+  }
+
+  /* --- form layout --- */
+
+  .field {
+    display: grid;
+    gap: var(--space-1);
+    align-content: start;
+  }
+
+  .field-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  @media (max-width: 36rem) {
+    .field-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+  }
+
+  .row > input,
+  .row > textarea {
+    flex: 1 1 12rem;
+  }
+
+  .row > input.date {
+    flex: 0 0 7rem;
+  }
+
+  input.date {
+    font-family: var(--font-mono);
+  }
+
+  /* One entry of a repeated block (an experience, a degree). */
+  .item {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-3) 0 var(--space-3) var(--space-3);
+    border-left: 1px solid var(--rule);
+  }
+
+  .item-actions {
+    display: flex;
+    gap: var(--space-4);
+  }
+
+  .field-error {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--size-small);
+    color: var(--mark);
+  }
 }
 
 /* The browser prints its own header and footer (page title, date and time,
@@ -47,5 +441,12 @@ body {
   }
   @bottom-right {
     content: '';
+  }
+}
+
+/* Printing: white paper, whatever the screen colors are. */
+@media print {
+  :root {
+    background: #fff;
   }
 }

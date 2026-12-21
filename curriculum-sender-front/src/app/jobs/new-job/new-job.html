@@ -1,51 +1,55 @@
-<h2>Nova vaga</h2>
+<app-page-header title="Nova vaga" kicker="Ajustar o currículo" />
+
+<p class="lede">
+  Cole o link da vaga. O currículo base é reescrito para ela, sem acrescentar nada que você não
+  tenha escrito — e cada mudança fica comparável com o original.
+</p>
 
 <form novalidate (submit)="send($event)">
-  <label for="url">Link da vaga</label>
-  <input
-    id="url"
-    type="url"
-    autocomplete="off"
-    placeholder="https://..."
-    [formField]="jobForm.url"
-    [attr.aria-invalid]="jobForm.url().touched() && jobForm.url().invalid()"
-    aria-describedby="url-error"
-  />
-  @if (jobForm.url().touched() && jobForm.url().invalid()) {
-    <p id="url-error" class="field-error">
-      @for (e of jobForm.url().errors(); track e.kind) {
-        {{ e.message }}
-      }
-    </p>
-  }
+  <div class="field">
+    <label for="url">Link da vaga</label>
+    <input
+      id="url"
+      type="url"
+      autocomplete="off"
+      placeholder="https://..."
+      [formField]="jobForm.url"
+      [attr.aria-invalid]="jobForm.url().touched() && jobForm.url().invalid()"
+      aria-describedby="url-error"
+    />
+    @if (jobForm.url().touched() && jobForm.url().invalid()) {
+      <p id="url-error" class="field-error">
+        @for (e of jobForm.url().errors(); track e.kind) {
+          {{ e.message }}
+        }
+      </p>
+    }
+  </div>
 
   @if (showDescription()) {
-    <label for="description">Texto da vaga</label>
-    <p class="hint">
-      Cole aqui a descrição completa da vaga. Ela é usada no lugar da leitura do link.
-    </p>
-    <textarea id="description" rows="12" [formField]="jobForm.description"></textarea>
+    <div class="field">
+      <label for="description">Texto da vaga</label>
+      <p class="hint">
+        Cole aqui a descrição completa da vaga. Ela é usada no lugar da leitura do link.
+      </p>
+      <textarea id="description" rows="12" [formField]="jobForm.description"></textarea>
+    </div>
   } @else {
-    <button type="button" class="paste link" (click)="showDescription.set(true)">
-      Colar o texto da vaga
+    <button type="button" class="paste btn-quiet" (click)="showDescription.set(true)">
+      O site não abre sem login? Colar o texto da vaga
     </button>
   }
 
   @if (error(); as e) {
-    <div role="alert" class="error">
-      <p>{{ e.message }}</p>
-      @if (e.details.length) {
-        <ul>
-          @for (d of e.details; track $index) {
-            <li>{{ d }}</li>
-          }
-        </ul>
-      }
-    </div>
+    <app-problem-box [message]="e.message" [details]="e.details" />
   }
 
-  <button type="submit" [disabled]="sending()">Gerar currículo</button>
-  @if (sending()) {
-    <p role="status">Gerando o currículo ajustado… pode levar cerca de um minuto.</p>
-  }
+  <div class="actions">
+    <button type="submit" class="btn btn-primary" [disabled]="sending()">Gerar currículo</button>
+    @if (sending()) {
+      <p role="status" class="working">
+        Gerando o currículo ajustado… pode levar cerca de um minuto.
+      </p>
+    }
+  </div>
 </form>

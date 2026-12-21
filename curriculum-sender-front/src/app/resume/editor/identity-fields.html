@@ -1,0 +1,58 @@
+@let r = resume();
+<fieldset>
+  <legend>Identificação</legend>
+  <div class="field">
+    <label for="name">Nome</label>
+    <input id="name" [formField]="r.name" />
+    <app-field-errors [field]="r.name" />
+  </div>
+  <div class="field">
+    <label for="headline">Título</label>
+    <input id="headline" [formField]="r.headline" />
+  </div>
+  <div class="field">
+    <label for="summary">Resumo</label>
+    <textarea id="summary" rows="4" [formField]="r.summary"></textarea>
+  </div>
+</fieldset>
+
+<fieldset>
+  <legend>Contato</legend>
+  <div class="field-grid">
+    <div class="field">
+      <label for="email">E-mail</label>
+      <input id="email" type="email" [formField]="r.contact.email" />
+    </div>
+    <div class="field">
+      <label for="phone">Telefone</label>
+      <input id="phone" [formField]="r.contact.phone" />
+    </div>
+    <div class="field">
+      <label for="location">Localização</label>
+      <input id="location" [formField]="r.contact.location" />
+    </div>
+  </div>
+
+  <p class="sub">Links</p>
+  @for (link of r.contact.links; track $index; let i = $index) {
+    <div class="row">
+      <input
+        aria-label="Nome do link"
+        placeholder="GitHub"
+        data-field="label"
+        [formField]="link.label"
+      />
+      <input
+        aria-label="Endereço do link"
+        placeholder="https://..."
+        data-field="url"
+        [formField]="link.url"
+      />
+      <button type="button" class="remove-link btn-quiet btn-danger" (click)="removeLink(i)">
+        Remover
+      </button>
+      <app-field-errors [field]="link.url" />
+    </div>
+  }
+  <button type="button" class="add-link btn-quiet" (click)="addLink()">+ Link</button>
+</fieldset>

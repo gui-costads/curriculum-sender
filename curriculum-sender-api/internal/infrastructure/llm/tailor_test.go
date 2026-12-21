@@ -136,6 +136,12 @@ func TestTailor_ParsesTheAnswer(t *testing.T) {
 	if got.JobTitle != "Go Developer" || got.Content.Experiences[0].Highlights[0].Text != "Built a billing API in Go" {
 		t.Errorf("result = %+v", got)
 	}
+	// The fake answers 10 input and 20 output tokens from claude-opus-5-5:
+	// 10 × $4 + 20 × $20 per million = 440 millionths of a dollar.
+	want := tailoring.Usage{Model: "claude-opus-5-5", InputTokens: 10, OutputTokens: 20, CostMicroUSD: 440, CostKnown: true}
+	if got.Usage != want {
+		t.Errorf("Usage = %+v, want %+v", got.Usage, want)
+	}
 }
 
 func TestTailor_Failures(t *testing.T) {

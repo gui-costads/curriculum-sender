@@ -9,6 +9,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { ProblemBox } from '../../shared/ui/problem-box';
 import { TailoredView } from '../tailored-view/tailored-view';
 import { CoveragePanel } from '../coverage-panel/coverage-panel';
+import { describeUsage } from '../usage';
 
 /** One job posting: its tailored resumes, each compared with its source. */
 @Component({
@@ -27,6 +28,7 @@ import { CoveragePanel } from '../coverage-panel/coverage-panel';
 })
 export class JobDetail {
   private readonly api = inject(ApiService);
+  protected readonly describeUsage = describeUsage;
 
   /** From the route /vagas/:id (withComponentInputBinding passes it in). */
   readonly id = input.required<string>();

@@ -53,6 +53,18 @@ type tailoredResponse struct {
 	Resume         json.RawMessage `json:"resume"` // already encoded by resumejson
 	// Only in GET /api/jobs/{id}: after a POST the front opens the detail.
 	Coverage *coverageResponse `json:"coverage,omitempty"`
+	// Absent for tailored resumes saved before usage was recorded.
+	Usage *usageResponse `json:"usage,omitempty"`
+}
+
+// usageResponse: tokens and the estimated cost in millionths of a dollar
+// (an integer, as stored; the front formats it). null cost = the model's
+// price was unknown.
+type usageResponse struct {
+	Model        string `json:"model"`
+	InputTokens  int64  `json:"inputTokens"`
+	OutputTokens int64  `json:"outputTokens"`
+	CostMicroUSD *int64 `json:"costMicroUsd"`
 }
 
 // coverageResponse is tailoring.Coverage with lists that are never null.
@@ -165,5 +177,18 @@ func toTailoredResponse(t tailoring.TailoredResume) (tailoredResponse, error) {
 		JobDescription: t.JobDescription().String(),
 		CreatedAt:      t.CreatedAt(),
 		Resume:         doc,
+		Usage:          toUsageResponse(t),
 	}, nil
+}
+
+func toUsageResponse(t tailoring.TailoredResume) *usageResponse {
+	u, ok := t.Usage()
+	if !ok {
+		return nil
+	}
+	r := &usageResponse{Model: u.Model, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens}
+	if u.CostKnown {
+		r.CostMicroUSD = &u.CostMicroUSD
+	}
+	return r
 }

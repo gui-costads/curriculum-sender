@@ -86,6 +86,17 @@ export interface TailoredResume {
   resume: TailoredContent;
   /** Only in GET /api/jobs/{id}. */
   coverage?: JobCoverage;
+  /** Absent for tailored resumes saved before usage was recorded. */
+  usage?: TailoredUsage;
+}
+
+/** What generating it consumed, summed over the attempts. */
+export interface TailoredUsage {
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  /** Estimated cost in millionths of a dollar; null = price unknown. */
+  costMicroUsd: number | null;
 }
 
 /**

@@ -74,11 +74,14 @@ func (s *TailoringService) TailorResumeForJob(ctx context.Context, in TailorInpu
 
 	now := s.now().UTC().Truncate(time.Microsecond) // the precision Postgres stores
 	req := tailoring.Request{Resume: version.Content(), Job: desc}
+	var usage tailoring.Usage // every attempt is paid for, the rejected one too
 	for attempt := 1; ; attempt++ {
 		result, err := s.tailor.Tailor(ctx, req)
 		if err != nil {
 			return TailorOutput{}, err
 		}
+		usage = usage.Add(result.Usage)
+		result.Usage = usage
 
 		posting := existing
 		if isNew {

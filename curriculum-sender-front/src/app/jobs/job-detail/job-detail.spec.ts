@@ -55,6 +55,12 @@ const detail: JobPostingDetail = {
       createdAt: '2026-12-11T10:00:00Z',
       resume: tailoredFrom('newest'),
       coverage: { used: ['Go'], unused: [], missing: ['AWS'], unsure: [] },
+      usage: {
+        model: 'claude-haiku-5-5',
+        inputTokens: 9000,
+        outputTokens: 3000,
+        costMicroUsd: 2400,
+      },
     },
     {
       id: 't1',
@@ -158,6 +164,22 @@ describe('JobDetail', () => {
     await fixture.whenStable();
 
     expect(api.savedIgnored).toEqual([[]]);
+  });
+
+  it('shows what generating the tailored resume cost', async () => {
+    const { page } = await render(new FakeApi());
+
+    expect(page.querySelector('.usage')?.textContent).toContain('Custo estimado');
+    expect(page.querySelector('.usage')?.textContent).toContain('claude-haiku-5-5');
+  });
+
+  it('shows no cost for a tailored resume saved before it was recorded', async () => {
+    const { fixture, page } = await render(new FakeApi());
+
+    [...page.querySelectorAll<HTMLButtonElement>('.generations button')][1].click();
+    await fixture.whenStable();
+
+    expect(page.querySelector('.usage')).toBeNull();
   });
 
   it('switches to an older tailored resume and its own resume version', async () => {

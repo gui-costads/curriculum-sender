@@ -28,10 +28,24 @@ func (r *TailoredResumeRepository) Save(ctx context.Context, t tailoring.Tailore
 	if err != nil {
 		return fmt.Errorf("encoding tailored resume %s: %w", t.ID(), err)
 	}
+	// nil pointers become NULL: no usage recorded, or an unknown cost.
+	var (
+		model         *string
+		input, output *int64
+		costMicroUSD  *int64
+	)
+	if u, ok := t.Usage(); ok {
+		model, input, output = &u.Model, &u.InputTokens, &u.OutputTokens
+		if u.CostKnown {
+			costMicroUSD = &u.CostMicroUSD
+		}
+	}
 	_, err = r.db.Exec(ctx,
-		`INSERT INTO tailored_resumes (id, job_posting_id, resume_version, job_description, content, created_at)
-		 VALUES ($1, $2, $3, $4, $5, $6)`,
+		`INSERT INTO tailored_resumes (id, job_posting_id, resume_version, job_description, content, created_at,
+		                               usage_model, input_tokens, output_tokens, cost_micro_usd)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 		string(t.ID()), string(t.PostingID()), t.ResumeVersion(), t.JobDescription().String(), content, t.CreatedAt(),
+		model, input, output, costMicroUSD,
 	)
 	if err != nil {
 		return fmt.Errorf("saving tailored resume %s: %w", t.ID(), err)
@@ -41,7 +55,8 @@ func (r *TailoredResumeRepository) Save(ctx context.Context, t tailoring.Tailore
 
 func (r *TailoredResumeRepository) ListByPosting(ctx context.Context, postingID job.ID) ([]tailoring.TailoredResume, error) {
 	rows, err := r.db.Query(ctx,
-		`SELECT id::text, job_posting_id::text, resume_version, job_description, content, created_at
+		`SELECT id::text, job_posting_id::text, resume_version, job_description, content, created_at,
+		        usage_model, input_tokens, output_tokens, cost_micro_usd
 		   FROM tailored_resumes WHERE job_posting_id = $1
 		  ORDER BY created_at DESC, id`,
 		string(postingID),
@@ -55,15 +70,26 @@ func (r *TailoredResumeRepository) ListByPosting(ctx context.Context, postingID 
 			version                  int
 			content                  []byte // jsonb arrives as raw JSON bytes
 			createdAt                time.Time
+			model                    *string // NULL arrives as nil
+			input, output, cost      *int64
 		)
-		if err := row.Scan(&id, &posting, &version, &description, &content, &createdAt); err != nil {
+		if err := row.Scan(&id, &posting, &version, &description, &content, &createdAt,
+			&model, &input, &output, &cost); err != nil {
 			return tailoring.TailoredResume{}, err
 		}
 		c, err := resumejson.UnmarshalTailored(content)
 		if err != nil {
 			return tailoring.TailoredResume{}, fmt.Errorf("decoding tailored resume %s: %w", id, err)
 		}
-		return tailoring.RestoreTailoredResume(id, posting, version, description, c, createdAt.UTC())
+		tr, err := tailoring.RestoreTailoredResume(id, posting, version, description, c, createdAt.UTC())
+		if err != nil || model == nil || input == nil || output == nil {
+			return tr, err
+		}
+		u := tailoring.Usage{Model: *model, InputTokens: *input, OutputTokens: *output}
+		if cost != nil {
+			u.CostMicroUSD, u.CostKnown = *cost, true
+		}
+		return tr.WithUsage(u), nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listing tailored resumes: %w", err)

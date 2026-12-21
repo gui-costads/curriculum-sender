@@ -36,7 +36,8 @@ With several files:
 // (PDF read natively by Claude; DOCX as its extracted text), titled with
 // the file name, followed by the instruction.
 func (c *Claude) Convert(ctx context.Context, docs []resume.Document) (resume.Resume, error) {
-	text, err := c.ask(ctx, convertPrompt, convertContent(docs), draftSchema, resume.ErrConversionFailed)
+	// The import saves nothing, so its usage has nowhere to go (yet).
+	text, _, err := c.ask(ctx, convertPrompt, convertContent(docs), draftSchema, resume.ErrConversionFailed)
 	if err != nil {
 		return resume.Resume{}, err
 	}

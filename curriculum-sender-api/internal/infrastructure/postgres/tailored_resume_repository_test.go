@@ -86,6 +86,40 @@ func TestTailoredResumeRepository_SaveAndListByPosting(t *testing.T) {
 	}
 }
 
+// Usage is stored as it was; a record without it (saved before it was
+// recorded) comes back without it, and an unknown cost stays unknown.
+func TestTailoredResumeRepository_Usage(t *testing.T) {
+	db := newTestDB(t)
+	repo := NewTailoredResumeRepository(db)
+	ctx := context.Background()
+	p, v := savedParents(t, db)
+
+	known := tailoring.Usage{Model: "claude-haiku-5-5", InputTokens: 9000, OutputTokens: 3000, CostMicroUSD: 2400, CostKnown: true}
+	unknown := tailoring.Usage{Model: "claude-future-9", InputTokens: 100, OutputTokens: 10}
+	none := sampleTailored(t, "6f1c3e1a-0000-4000-8000-000000000011", p, v, savedAt)
+	withKnown := sampleTailored(t, "6f1c3e1a-0000-4000-8000-000000000012", p, v, savedAt.Add(time.Hour)).WithUsage(known)
+	withUnknown := sampleTailored(t, "6f1c3e1a-0000-4000-8000-000000000013", p, v, savedAt.Add(2*time.Hour)).WithUsage(unknown)
+	for _, tr := range []tailoring.TailoredResume{none, withKnown, withUnknown} {
+		if err := repo.Save(ctx, tr); err != nil {
+			t.Fatalf("Save: %v", err)
+		}
+	}
+
+	got, err := repo.ListByPosting(ctx, p.ID())
+	if err != nil || len(got) != 3 {
+		t.Fatalf("ListByPosting = %v, %v", got, err)
+	}
+	if u, ok := got[0].Usage(); !ok || u != unknown {
+		t.Errorf("unknown cost: %+v, %v; want %+v", u, ok, unknown)
+	}
+	if u, ok := got[1].Usage(); !ok || u != known {
+		t.Errorf("known cost: %+v, %v; want %+v", u, ok, known)
+	}
+	if u, ok := got[2].Usage(); ok {
+		t.Errorf("no usage: got %+v", u)
+	}
+}
+
 func TestTailoredResumeRepository_ListByPostingWhenNone(t *testing.T) {
 	db := newTestDB(t)
 	p, _ := savedParents(t, db)

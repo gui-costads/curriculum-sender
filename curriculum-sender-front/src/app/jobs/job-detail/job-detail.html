@@ -41,6 +41,9 @@
       Gerado em {{ tailored.createdAt | date: 'dd/MM/yyyy HH:mm' }} a partir da versão
       {{ tailored.resumeVersion }} do currículo.
     </p>
+    @if (tailored.usage; as usage) {
+      <p class="meta usage">{{ describeUsage(usage) }}</p>
+    }
     @if (original.error()) {
       <p role="status" class="notice">
         Não consegui carregar o currículo original; os textos originais não aparecem.

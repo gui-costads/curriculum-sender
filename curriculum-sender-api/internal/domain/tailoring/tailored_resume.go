@@ -24,6 +24,8 @@ type Result struct {
 	// degrees may be translated (fabrication rule 1).
 	JobLanguage    string
 	ResumeLanguage string
+	// What the call(s) consumed; the use case sums the attempts.
+	Usage Usage
 }
 
 // Translation says whether the job is in another language than the resume.
@@ -47,6 +49,7 @@ type TailoredResume struct {
 	jobDescription job.Description
 	content        Content
 	createdAt      time.Time
+	usage          Usage // zero: not recorded (saved before it existed)
 }
 
 // NewTailoredResume checks the result against the ResumeVersion it came from
@@ -62,6 +65,7 @@ func NewTailoredResume(posting job.Posting, version resume.Version, desc job.Des
 		jobDescription: desc,
 		content:        r.Content,
 		createdAt:      now,
+		usage:          r.Usage,
 	}, nil
 }
 
@@ -96,3 +100,15 @@ func (t TailoredResume) ResumeVersion() int              { return t.resumeVersio
 func (t TailoredResume) JobDescription() job.Description { return t.jobDescription }
 func (t TailoredResume) Content() Content                { return t.content }
 func (t TailoredResume) CreatedAt() time.Time            { return t.createdAt }
+
+// Usage returns what generating it consumed; ok is false when it was saved
+// before usage was recorded.
+func (t TailoredResume) Usage() (u Usage, ok bool) { return t.usage, t.usage != Usage{} }
+
+// WithUsage returns a copy with the stored usage, for repositories
+// restoring a record. The receiver is a copy (value receiver), so the
+// original stays as it was.
+func (t TailoredResume) WithUsage(u Usage) TailoredResume {
+	t.usage = u
+	return t
+}

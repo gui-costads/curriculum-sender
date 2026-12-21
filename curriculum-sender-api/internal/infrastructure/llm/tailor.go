@@ -15,11 +15,16 @@ func (c *Claude) Tailor(ctx context.Context, req tailoring.Request) (tailoring.R
 	if err != nil {
 		return tailoring.Result{}, err
 	}
-	text, err := c.ask(ctx, systemPrompt,
+	text, usage, err := c.ask(ctx, systemPrompt,
 		[]anthropic.BetaContentBlockParamUnion{anthropic.NewBetaTextBlock(msg)},
 		tailorSchema, tailoring.ErrTailorFailed)
 	if err != nil {
 		return tailoring.Result{}, err
 	}
-	return parseOutput(text)
+	result, err := parseOutput(text)
+	if err != nil {
+		return tailoring.Result{}, err
+	}
+	result.Usage = usage
+	return result, nil
 }

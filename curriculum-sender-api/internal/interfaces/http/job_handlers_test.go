@@ -258,6 +258,31 @@ func TestGetJob_Coverage(t *testing.T) {
 	}
 }
 
+// The usage goes out as recorded; a cost the adapter could not price is
+// null, and a tailored resume saved before usage was recorded has none.
+func TestGetJob_Usage(t *testing.T) {
+	p := samplePosting(t)
+	known := sampleTailored(t, p).WithUsage(tailoring.Usage{Model: "claude-haiku-5-5", InputTokens: 9000, OutputTokens: 3000, CostMicroUSD: 2400, CostKnown: true})
+	unknown := sampleTailored(t, p).WithUsage(tailoring.Usage{Model: "claude-future-9", InputTokens: 100, OutputTokens: 10})
+	none := sampleTailored(t, p)
+	reader := &fakeJobReader{detail: application.JobPostingDetail{Posting: p, Tailored: []tailoring.TailoredResume{known, unknown, none}}}
+
+	rec := do(t, newJobsRouter(&fakeTailorer{}, reader), http.MethodGet, "/api/jobs/"+string(p.ID()), "")
+
+	body := rec.Body.String()
+	for _, want := range []string{
+		`"usage":{"model":"claude-haiku-5-5","inputTokens":9000,"outputTokens":3000,"costMicroUsd":2400}`,
+		`"usage":{"model":"claude-future-9","inputTokens":100,"outputTokens":10,"costMicroUsd":null}`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body = %s\nwant it to contain %s", body, want)
+		}
+	}
+	if n := strings.Count(body, `"usage"`); n != 2 {
+		t.Errorf("usage appears %d times, want 2 (none for the old record)", n)
+	}
+}
+
 func TestGetJob_NotFound(t *testing.T) {
 	rec := do(t, newJobsRouter(&fakeTailorer{}, &fakeJobReader{err: job.ErrNotFound}), http.MethodGet, "/api/jobs/whatever", "")
 	if rec.Code != http.StatusNotFound {

@@ -351,6 +351,7 @@ Atualizado em 2026-12-21. O detalhe de cada parte está nas seções acima; aqui
 | Cobertura da vaga | `tailoring.NewCoverage` (reaproveita a extração de termos da regra 7), `coverage` no detalhe da vaga, painel "Termos da vaga" no front; conferido com a vaga real | 5eac006 |
 | Chave ausente com `llm_auth` | `classify` reconhece o erro de credencial ausente do SDK; `Check` na subida com aviso no log; conferido com uma API sem credencial (`503 llm_auth`) | 1f38687 |
 | API só em `127.0.0.1` de verdade | O servidor usava `":"+porta` e escutava em todas as interfaces (visto no `netstat`); agora usa o endereço de `HTTP_HOST`, e `cmd/api/main_test.go` testa o endereço e os timeouts de `newServer` (o `":"+porta` de volta reprova os três casos) | 08f4058, 01f9871 |
+| SECURITY.md | Aviso de falha em particular (*private vulnerability reporting* do GitHub), o que esperar, o que conta como falha pelo modelo de ameaça; link no README | 781fbd1 |
 | Licença | MIT (`LICENSE`, copyright Guilherme Costa), citada no README | 3f60f72 |
 | README na raiz | Para quem clona: o que faz, a garantia de "nunca inventa", requisitos e custo, instalação (banco, `.env`, `ant auth login`, API, front), segurança, testes. Detalhes ficam aqui no CLAUDE.md, o README aponta para cá | 8614970 |
 | Erros do Claude legíveis | Domínio `upstream` (4 tipos), `llm.classify`, `503` com `code` próprio, mensagens em português compartilhadas no front (`api/llm-errors.ts`) | 4ea5b13 |
@@ -359,7 +360,7 @@ Fluxo real conferido: importação → salvar → vaga real → currículo ajust
 
 ### Falta (já decidido, ainda não feito)
 
-- **Responsabilidade do Owner:** chave só deste projeto, com limite de gasto no Console.
+- **Responsabilidade do Owner:** chave só deste projeto, com limite de gasto no Console; ligar o *private vulnerability reporting* no GitHub (Settings → Security) quando o repositório ficar público — sem isso o botão do SECURITY.md não aparece.
 - Não testados: Opus/Sonnet ao vivo (só Haiku), a caixa de impressão em navegadores além do Chrome/Edge.
 - Fora do escopo por enquanto: acompanhamento de candidatura; DOCX do ajustado; geração assíncrona (estudo futuro).
 
@@ -367,17 +368,16 @@ Fluxo real conferido: importação → salvar → vaga real → currículo ajust
 
 Em ordem do que eu faria primeiro; cada uma passa pelo fluxo acima (teste antes, revisão de segurança).
 
-1. **SECURITY.md** — como avisar o Owner em particular sobre uma falha (GitHub *private vulnerability reporting*), em vez de uma issue pública.
-2. **Exportar e backup** — um JSON com todas as ResumeVersions e vagas (ou um comando com `pg_dump`); hoje tudo vive só no Postgres local, e um disco perdido leva o histórico junto.
-3. **Diferença palavra a palavra** na comparação — destacar o que o Claude trocou em cada highlight acelera a revisão do sentido, a parte que a verificação automática não cobre.
-4. **Ignorar termos da cobertura** — nomes que a vaga repete e não são tecnologia (a empresa, redes sociais do rodapé, produtos dela) poluem "Termos da vaga"; uma lista de termos ignorados, guardada pelo Owner, limparia a tela sem mexer na verificação de invenção.
-5. **Busca na lista de vagas** — filtrar por empresa ou título quando o histórico crescer.
-6. **Modelo inexistente com `code` próprio** — hoje um `ANTHROPIC_MODEL` digitado errado aparece no `/api/llm/status` como `500` genérico; um `llm_model_unknown` diria ao Owner o que corrigir.
-7. **Custo por geração** — guardar `usage` (tokens) de cada chamada e mostrar o custo estimado no detalhe da vaga.
-8. **Cache de prompt** — marcar prompt de sistema + currículo com `cache_control`; a nova tentativa e vagas seguidas ficam mais baratas.
-9. **Go servindo o front** (`embed`) — um binário só, mesma origem, CSP do front.
-10. **Carta de apresentação** — mesma ideia do ajuste, com as mesmas regras de "nunca inventa" (precisaria de regras próprias no domínio).
-11. **Capturas de tela no README** — mostrar o editor, a comparação ajustado × original e o PDF ajuda quem chega pelo GitHub a entender o projeto em segundos (com um currículo fictício, nunca o real).
-12. **e2e com Playwright** — o fluxo completo com um Claude falso.
-13. **Tema escuro** — os tokens já isolam as cores; um bloco `@media (prefers-color-scheme: dark)` na camada `tokens` trocaria a paleta inteira (tinta clara sobre papel escuro) sem tocar em componente.
-14. **Testes visuais** — com o Playwright (sugestão do e2e), capturas das telas comparadas a cada mudança pegariam regressão de estilo, que os testes atuais (pelo texto e pela estrutura) não pegam.
+1. **Exportar e backup** — um JSON com todas as ResumeVersions e vagas (ou um comando com `pg_dump`); hoje tudo vive só no Postgres local, e um disco perdido leva o histórico junto.
+2. **Diferença palavra a palavra** na comparação — destacar o que o Claude trocou em cada highlight acelera a revisão do sentido, a parte que a verificação automática não cobre.
+3. **Ignorar termos da cobertura** — nomes que a vaga repete e não são tecnologia (a empresa, redes sociais do rodapé, produtos dela) poluem "Termos da vaga"; uma lista de termos ignorados, guardada pelo Owner, limparia a tela sem mexer na verificação de invenção.
+4. **Busca na lista de vagas** — filtrar por empresa ou título quando o histórico crescer.
+5. **Modelo inexistente com `code` próprio** — hoje um `ANTHROPIC_MODEL` digitado errado aparece no `/api/llm/status` como `500` genérico; um `llm_model_unknown` diria ao Owner o que corrigir.
+6. **Custo por geração** — guardar `usage` (tokens) de cada chamada e mostrar o custo estimado no detalhe da vaga.
+7. **Cache de prompt** — marcar prompt de sistema + currículo com `cache_control`; a nova tentativa e vagas seguidas ficam mais baratas.
+8. **Go servindo o front** (`embed`) — um binário só, mesma origem, CSP do front.
+9. **Carta de apresentação** — mesma ideia do ajuste, com as mesmas regras de "nunca inventa" (precisaria de regras próprias no domínio).
+10. **Capturas de tela no README** — mostrar o editor, a comparação ajustado × original e o PDF ajuda quem chega pelo GitHub a entender o projeto em segundos (com um currículo fictício, nunca o real).
+11. **e2e com Playwright** — o fluxo completo com um Claude falso.
+12. **Tema escuro** — os tokens já isolam as cores; um bloco `@media (prefers-color-scheme: dark)` na camada `tokens` trocaria a paleta inteira (tinta clara sobre papel escuro) sem tocar em componente.
+13. **Testes visuais** — com o Playwright (sugestão do e2e), capturas das telas comparadas a cada mudança pegariam regressão de estilo, que os testes atuais (pelo texto e pela estrutura) não pegam.

@@ -51,6 +51,26 @@ type tailoredResponse struct {
 	JobDescription string          `json:"jobDescription"`
 	CreatedAt      time.Time       `json:"createdAt"`
 	Resume         json.RawMessage `json:"resume"` // already encoded by resumejson
+	// Only in GET /api/jobs/{id}: after a POST the front opens the detail.
+	Coverage *coverageResponse `json:"coverage,omitempty"`
+}
+
+// coverageResponse is tailoring.Coverage with lists that are never null.
+type coverageResponse struct {
+	Used    []string `json:"used"`
+	Unused  []string `json:"unused"`
+	Missing []string `json:"missing"`
+	Unsure  []string `json:"unsure"`
+}
+
+func toCoverageResponse(c tailoring.Coverage) *coverageResponse {
+	list := func(s []string) []string {
+		if s == nil {
+			return []string{}
+		}
+		return s
+	}
+	return &coverageResponse{Used: list(c.Used), Unused: list(c.Unused), Missing: list(c.Missing), Unsure: list(c.Unsure)}
 }
 
 // post generates a TailoredResume for a job. It is synchronous: the request
@@ -112,6 +132,9 @@ func (h jobHandlers) get(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			writeDomainError(w, err)
 			return
+		}
+		if c, ok := detail.Coverage[t.ID()]; ok {
+			tr.Coverage = toCoverageResponse(c)
 		}
 		tailored = append(tailored, tr)
 	}

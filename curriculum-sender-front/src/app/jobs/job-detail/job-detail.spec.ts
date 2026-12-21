@@ -54,6 +54,7 @@ const detail: JobPostingDetail = {
       jobDescription: 'We need Go.',
       createdAt: '2026-12-11T10:00:00Z',
       resume: tailoredFrom('newest'),
+      coverage: { used: ['Go'], unused: [], missing: ['AWS'], unsure: [] },
     },
     {
       id: 't1',
@@ -114,6 +115,12 @@ describe('JobDetail', () => {
     expect(page.querySelector('.rewritten')?.textContent).toContain('rewritten newest');
     expect(page.querySelector('.original')?.textContent).toContain('original of newest');
     expect(page.querySelector('details')?.textContent).toContain('We need Go.');
+  });
+
+  it('shows the coverage of the job terms for the current tailored resume', async () => {
+    const { page } = await render(new FakeApi());
+
+    expect(page.querySelector('app-coverage-panel .missing')?.textContent).toContain('AWS');
   });
 
   it('switches to an older tailored resume and its own resume version', async () => {

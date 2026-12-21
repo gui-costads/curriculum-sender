@@ -80,7 +80,7 @@ func run() error {
 		resumeRepo, jobRepo, fetcher.New(),
 		claude, tailoredRepo, time.Now,
 	)
-	jobs := application.NewJobService(jobRepo, tailoredRepo)
+	jobs := application.NewJobService(jobRepo, tailoredRepo, resumeRepo)
 	// docx.Text is a plain function: it is the dependency itself.
 	importer := application.NewImportService(claude, docx.Text)
 

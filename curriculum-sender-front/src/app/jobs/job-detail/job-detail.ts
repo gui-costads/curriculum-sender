@@ -8,11 +8,20 @@ import { ExternalLink } from '../../shared/ui/external-link';
 import { PageHeader } from '../../shared/ui/page-header';
 import { ProblemBox } from '../../shared/ui/problem-box';
 import { TailoredView } from '../tailored-view/tailored-view';
+import { CoveragePanel } from '../coverage-panel/coverage-panel';
 
 /** One job posting: its tailored resumes, each compared with its source. */
 @Component({
   selector: 'app-job-detail',
-  imports: [RouterLink, DatePipe, TailoredView, PageHeader, ProblemBox, ExternalLink],
+  imports: [
+    CoveragePanel,
+    RouterLink,
+    DatePipe,
+    TailoredView,
+    PageHeader,
+    ProblemBox,
+    ExternalLink,
+  ],
   templateUrl: './job-detail.html',
   styleUrl: './job-detail.css',
 })

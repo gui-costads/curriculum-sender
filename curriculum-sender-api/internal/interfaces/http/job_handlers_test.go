@@ -239,6 +239,25 @@ func TestGetJob(t *testing.T) {
 	}
 }
 
+// Each tailored resume of the detail carries its coverage; empty lists are
+// [] (never null), so the front can read them without checking.
+func TestGetJob_Coverage(t *testing.T) {
+	p := samplePosting(t)
+	tr := sampleTailored(t, p)
+	reader := &fakeJobReader{detail: application.JobPostingDetail{
+		Posting:  p,
+		Tailored: []tailoring.TailoredResume{tr},
+		Coverage: map[tailoring.ID]tailoring.Coverage{tr.ID(): {Used: []string{"Go"}, Missing: []string{"AWS"}}},
+	}}
+
+	rec := do(t, newJobsRouter(&fakeTailorer{}, reader), http.MethodGet, "/api/jobs/"+string(p.ID()), "")
+
+	want := `"coverage":{"used":["Go"],"unused":[],"missing":["AWS"],"unsure":[]}`
+	if !strings.Contains(rec.Body.String(), want) {
+		t.Errorf("body = %s, want it to contain %s", rec.Body, want)
+	}
+}
+
 func TestGetJob_NotFound(t *testing.T) {
 	rec := do(t, newJobsRouter(&fakeTailorer{}, &fakeJobReader{err: job.ErrNotFound}), http.MethodGet, "/api/jobs/whatever", "")
 	if rec.Code != http.StatusNotFound {

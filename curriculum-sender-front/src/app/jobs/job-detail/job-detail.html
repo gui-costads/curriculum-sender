@@ -50,6 +50,9 @@
       [tailored]="tailored.resume"
       [original]="original.hasValue() ? original.value().resume : undefined"
     />
+    @if (tailored.coverage; as coverage) {
+      <app-coverage-panel [coverage]="coverage" />
+    }
     <details>
       <summary>Descrição da vaga usada</summary>
       <p class="description">{{ tailored.jobDescription }}</p>

@@ -84,6 +84,21 @@ export interface TailoredResume {
   jobDescription: string;
   createdAt: string;
   resume: TailoredContent;
+  /** Only in GET /api/jobs/{id}. */
+  coverage?: JobCoverage;
+}
+
+/**
+ * The job's terms by where they are, computed by the API in Go (no LLM):
+ * in the tailored resume, in the base only, missing from the base
+ * (unmistakable technical terms) and names the base does not have (maybe a
+ * technology, maybe the company or a city).
+ */
+export interface JobCoverage {
+  used: string[];
+  unused: string[];
+  missing: string[];
+  unsure: string[];
 }
 
 export interface JobPostingList {

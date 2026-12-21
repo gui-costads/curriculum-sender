@@ -67,20 +67,9 @@ func newFreeTextRules(base resume.Resume, job string, tr Translation) freeTextRu
 	for _, l := range base.Contact.Links {
 		texts = append(texts, l.Label, l.URL)
 	}
-	baseTokens := map[string]bool{}
-	for _, t := range texts {
-		for _, tok := range tokens(t) {
-			key := strings.ToLower(tok)
-			baseTokens[key] = true
-			// "Git/GitLab" in the resume allows "GitLab" alone.
-			for _, part := range strings.FieldsFunc(key, func(r rune) bool { return r == '/' || r == '-' || r == '.' }) {
-				baseTokens[part] = true
-			}
-		}
-	}
 	return freeTextRules{
 		baseText:   strings.ToLower(strings.Join(texts, "\n")),
-		baseTokens: baseTokens,
+		baseTokens: tokenSet(texts),
 		jobTerms:   jobTerms(job),
 		jobNames:   jobNames(job, tr),
 	}
@@ -94,6 +83,22 @@ var linkPattern = regexp.MustCompile(`(?i)\bhttps?://[^\s<>"')\]]+[^\s<>"')\].,;
 var tokenPattern = regexp.MustCompile(`[\p{L}\p{N}](?:[\p{L}\p{N}#+._/-]*[\p{L}\p{N}#+])?`)
 
 func tokens(text string) []string { return tokenPattern.FindAllString(text, -1) }
+
+// tokenSet is every token of texts, lower case, plus the parts of compound
+// tokens: "Git/GitLab" in the resume allows "GitLab" alone.
+func tokenSet(texts []string) map[string]bool {
+	set := map[string]bool{}
+	for _, t := range texts {
+		for _, tok := range tokens(t) {
+			key := strings.ToLower(tok)
+			set[key] = true
+			for _, part := range strings.FieldsFunc(key, func(r rune) bool { return r == '/' || r == '-' || r == '.' }) {
+				set[part] = true
+			}
+		}
+	}
+	return set
+}
 
 // jobTerms returns the job's unmistakable technical terms: acronyms and
 // mixed case (AWS, PostgreSQL, GitLab), letters with digits (S3, OAuth2),

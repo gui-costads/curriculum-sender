@@ -1,0 +1,60 @@
+.coverage {
+  border-top: 1px solid var(--rule-strong);
+  padding-top: var(--space-3);
+  margin: var(--space-5) 0;
+}
+
+dl {
+  margin: 0;
+}
+
+.group {
+  display: grid;
+  grid-template-columns: 16rem 1fr;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+@media (max-width: 40rem) {
+  .group {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
+}
+
+dt {
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+}
+
+dd {
+  margin: 0;
+}
+
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+}
+
+/* Terms separated by a slash, like the skills in the comparison. */
+li + li::before {
+  content: '/ ';
+  color: var(--ink-soft);
+}
+
+.missing dt,
+.missing li {
+  color: var(--mark);
+}
+
+.used li {
+  color: var(--ink-soft);
+}

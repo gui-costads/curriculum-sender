@@ -7,7 +7,9 @@ curriculum-sender-api/bin/
 *.exe
 *.test
 *.out
-coverage.*
+# Test coverage reports (not coverage.go: a source file of the tailoring domain)
+coverage.html
+coverage.txt
 
 # Frontend (fase futura)
 curriculum-sender-front/node_modules/

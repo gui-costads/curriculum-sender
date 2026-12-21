@@ -1,0 +1,65 @@
+<section class="coverage" aria-labelledby="coverage-title">
+  <h3 id="coverage-title">Termos da vaga</h3>
+  @if (empty()) {
+    <p class="hint">Não encontrei termos técnicos nesta vaga.</p>
+  } @else {
+    @let c = coverage();
+    <dl>
+      @if (c.missing.length) {
+        <div class="group missing">
+          <dt>A vaga pede e o seu currículo não tem</dt>
+          <dd>
+            <ul>
+              @for (term of c.missing; track term) {
+                <li>{{ term }}</li>
+              }
+            </ul>
+          </dd>
+        </div>
+      }
+      @if (c.unsure.length) {
+        <div class="group unsure">
+          <dt>Nomes da vaga que o seu currículo não tem</dt>
+          <dd>
+            <ul>
+              @for (term of c.unsure; track term) {
+                <li>{{ term }}</li>
+              }
+            </ul>
+            <p class="hint">Podem ser tecnologias, mas também a empresa, uma cidade ou um cargo.</p>
+          </dd>
+        </div>
+      }
+      @if (c.unused.length) {
+        <div class="group unused">
+          <dt>No seu currículo, mas fora deste ajuste</dt>
+          <dd>
+            <ul>
+              @for (term of c.unused; track term) {
+                <li>{{ term }}</li>
+              }
+            </ul>
+          </dd>
+        </div>
+      }
+      @if (c.used.length) {
+        <div class="group used">
+          <dt>No currículo ajustado</dt>
+          <dd>
+            <ul>
+              @for (term of c.used; track term) {
+                <li>{{ term }}</li>
+              }
+            </ul>
+          </dd>
+        </div>
+      }
+    </dl>
+    @if (c.missing.length || c.unsure.length) {
+      <p class="hint">
+        Para aparecer num próximo ajuste, um termo precisa estar no currículo base. Acrescente lá só
+        o que for verdade: o ajuste nunca inventa, e a verificação recusa o que não estiver no base.
+      </p>
+    }
+  }
+</section>

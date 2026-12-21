@@ -2,8 +2,10 @@ package application
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/job"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/tailoring"
 )
 
@@ -12,10 +14,11 @@ import (
 type JobService struct {
 	jobs     job.Repository
 	tailored tailoring.Repository
+	resumes  resume.Repository // the ResumeVersions, for each tailored resume's coverage
 }
 
-func NewJobService(jobs job.Repository, tailored tailoring.Repository) *JobService {
-	return &JobService{jobs: jobs, tailored: tailored}
+func NewJobService(jobs job.Repository, tailored tailoring.Repository, resumes resume.Repository) *JobService {
+	return &JobService{jobs: jobs, tailored: tailored, resumes: resumes}
 }
 
 // JobPostingDetail is a JobPosting with its TailoredResumes, most recent
@@ -23,6 +26,10 @@ func NewJobService(jobs job.Repository, tailored tailoring.Repository) *JobServi
 type JobPostingDetail struct {
 	Posting  job.Posting
 	Tailored []tailoring.TailoredResume
+	// Coverage of each tailored resume's job terms, by its id. Computed on
+	// every read, never stored: it derives from data that is, so a better
+	// calculation also applies to old tailored resumes.
+	Coverage map[tailoring.ID]tailoring.Coverage
 }
 
 // ListJobPostings returns every JobPosting, most recent first.
@@ -46,5 +53,29 @@ func (s *JobService) GetJobPosting(ctx context.Context, rawID string) (JobPostin
 	if err != nil {
 		return JobPostingDetail{}, err
 	}
-	return JobPostingDetail{Posting: posting, Tailored: tailored}, nil
+	coverage, err := s.coverage(ctx, tailored)
+	if err != nil {
+		return JobPostingDetail{}, err
+	}
+	return JobPostingDetail{Posting: posting, Tailored: tailored, Coverage: coverage}, nil
+}
+
+// coverage compares each tailored resume with the ResumeVersion it was made
+// from. Several tailored resumes often share a version: each is read once.
+func (s *JobService) coverage(ctx context.Context, tailored []tailoring.TailoredResume) (map[tailoring.ID]tailoring.Coverage, error) {
+	versions := map[int]resume.Resume{}
+	out := make(map[tailoring.ID]tailoring.Coverage, len(tailored))
+	for _, t := range tailored {
+		base, ok := versions[t.ResumeVersion()]
+		if !ok {
+			v, err := s.resumes.ByNumber(ctx, t.ResumeVersion())
+			if err != nil {
+				return nil, fmt.Errorf("resume version %d of tailored resume %s: %w", t.ResumeVersion(), t.ID(), err)
+			}
+			base = v.Content()
+			versions[t.ResumeVersion()] = base
+		}
+		out[t.ID()] = tailoring.NewCoverage(t.JobDescription().String(), base, t.Content())
+	}
+	return out, nil
 }

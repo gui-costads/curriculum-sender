@@ -185,6 +185,7 @@ O domínio não depende de ninguém. Só o `cmd/api` conhece as implementações
 | `POST` | `/api/jobs` | `{ "url": "...", "description": "opcional, texto colado" }` → `201` com `{ jobPosting, tailoredResume }` e `Location: /api/jobs/{id}`. Síncrono: espera o Claude |
 | `GET` | `/api/jobs` | `{ "jobPostings": [...] }`, mais recente primeiro |
 | `GET` | `/api/jobs/{id}` | `{ jobPosting, tailoredResumes: [...] }`, mais recente primeiro (o primeiro é o atual) |
+| `GET` | `/api/llm/status` | Confere o Claude **sem gastar**: `llm.Claude.Check` chama `GET /v1/models/{modelo}` (gratuito, não gera nada) → `200 {"status":"ok"}` (chave aceita e modelo existe) ou o mesmo `503` + `code` das rotas do Claude; modelo inexistente = `500` com detalhe no log. Crédito não aparece aí (só ao gerar: `llm_no_credit`). A tela de nova vaga confere ao abrir e avisa, sem travar o envio |
 
 `tailoredResume` = `{ id, resumeVersion, jobDescription, createdAt, resume }` (o `resume` no schema do TailoredResume).
 
@@ -344,6 +345,7 @@ Atualizado em 2026-12-12. O detalhe de cada parte está nas seções acima; aqui
 | CI e Go corrigido | GitHub Actions com os mesmos checks do "concluída" + `govulncheck`; `toolchain go1.26.12` e `x/net` 0.64.0 (o scan achou vulnerabilidades chamadas pelo código na 1.26.1) | 7b08b83, 93a8497 |
 | Dependabot | Go, npm e actions semanais, agrupados, com espera de 7 dias contra pacote sequestrado | 0a1b733 |
 | Front em camadas e novo visual | `shared/ui`, editor do currículo em seções por `FieldTree`, `@layer` no CSS, visual "prova de gráfica" | 6dc9aed |
+| Conferir a chave sem gastar | `GET /api/llm/status` (`Models.Get` do modelo configurado, erros pelo `classify`); aviso na nova vaga; conferido com a chave real (`200`) e com uma inválida (`503 llm_auth`) | 9754aea, 036d307 |
 | Licença | MIT (`LICENSE`, copyright Guilherme Costa), citada no README | 3f60f72 |
 | README na raiz | Para quem clona: o que faz, a garantia de "nunca inventa", requisitos e custo, instalação (banco, `.env`, `ant auth login`, API, front), segurança, testes. Detalhes ficam aqui no CLAUDE.md, o README aponta para cá | 8614970 |
 | Erros do Claude legíveis | Domínio `upstream` (4 tipos), `llm.classify`, `503` com `code` próprio, mensagens em português compartilhadas no front (`api/llm-errors.ts`) | 4ea5b13 |
@@ -360,16 +362,19 @@ Fluxo real conferido: importação → salvar → vaga real → currículo ajust
 
 Em ordem do que eu faria primeiro; cada uma passa pelo fluxo acima (teste antes, revisão de segurança).
 
-1. **Conferir a chave sem gastar** — `GET /v1/models` da Anthropic é gratuito e já diz se a chave vale; uma rota `GET /api/llm/status` deixaria o front avisar *antes* de enviar a vaga (crédito não aparece aí; esse continua no `llm_no_credit`).
-2. **Chave ausente com `llm_auth`** — hoje, sem `ANTHROPIC_API_KEY` e sem `ant auth login`, o erro do SDK ainda vira `500`; melhor checar na subida da API e avisar no log, e responder `llm_auth`.
-3. **SECURITY.md** — como avisar o Owner em particular sobre uma falha (GitHub *private vulnerability reporting*), em vez de uma issue pública.
-4. **Cobertura da vaga** — calcular em Go (sem LLM) quais termos da vaga o ajustado cobre e quais o base não tem; mostra ao Owner o que ele poderia acrescentar *de verdade* ao currículo base.
-5. **Custo por geração** — guardar `usage` (tokens) de cada chamada e mostrar o custo estimado no detalhe da vaga.
-6. **Cache de prompt** — marcar prompt de sistema + currículo com `cache_control`; a nova tentativa e vagas seguidas ficam mais baratas.
-7. **Aviso de alterações não salvas** em `/curriculo` — hoje um rascunho importado se perde ao trocar de página.
-8. **Go servindo o front** (`embed`) — um binário só, mesma origem, CSP do front.
-9. **Carta de apresentação** — mesma ideia do ajuste, com as mesmas regras de "nunca inventa" (precisaria de regras próprias no domínio).
-10. **Capturas de tela no README** — mostrar o editor, a comparação ajustado × original e o PDF ajuda quem chega pelo GitHub a entender o projeto em segundos (com um currículo fictício, nunca o real).
-11. **e2e com Playwright** — o fluxo completo com um Claude falso.
-12. **Tema escuro** — os tokens já isolam as cores; um bloco `@media (prefers-color-scheme: dark)` na camada `tokens` trocaria a paleta inteira (tinta clara sobre papel escuro) sem tocar em componente.
-13. **Testes visuais** — com o Playwright (sugestão do e2e), capturas das telas comparadas a cada mudança pegariam regressão de estilo, que os testes atuais (pelo texto e pela estrutura) não pegam.
+1. **Aviso de alterações não salvas** em `/curriculo` — hoje um rascunho importado se perde ao trocar de página.
+2. **Cobertura da vaga** — calcular em Go (sem LLM) quais termos da vaga o ajustado cobre e quais o base não tem; mostra ao Owner o que ele poderia acrescentar *de verdade* ao currículo base.
+3. **Chave ausente com `llm_auth`** — hoje, sem `ANTHROPIC_API_KEY` e sem `ant auth login`, o erro do SDK ainda vira `500`; melhor checar na subida da API e avisar no log, e responder `llm_auth`.
+4. **SECURITY.md** — como avisar o Owner em particular sobre uma falha (GitHub *private vulnerability reporting*), em vez de uma issue pública.
+5. **Exportar e backup** — um JSON com todas as ResumeVersions e vagas (ou um comando com `pg_dump`); hoje tudo vive só no Postgres local, e um disco perdido leva o histórico junto.
+6. **Diferença palavra a palavra** na comparação — destacar o que o Claude trocou em cada highlight acelera a revisão do sentido, a parte que a verificação automática não cobre.
+7. **Busca na lista de vagas** — filtrar por empresa ou título quando o histórico crescer.
+8. **Modelo inexistente com `code` próprio** — hoje um `ANTHROPIC_MODEL` digitado errado aparece no `/api/llm/status` como `500` genérico; um `llm_model_unknown` diria ao Owner o que corrigir.
+9. **Custo por geração** — guardar `usage` (tokens) de cada chamada e mostrar o custo estimado no detalhe da vaga.
+10. **Cache de prompt** — marcar prompt de sistema + currículo com `cache_control`; a nova tentativa e vagas seguidas ficam mais baratas.
+11. **Go servindo o front** (`embed`) — um binário só, mesma origem, CSP do front.
+12. **Carta de apresentação** — mesma ideia do ajuste, com as mesmas regras de "nunca inventa" (precisaria de regras próprias no domínio).
+13. **Capturas de tela no README** — mostrar o editor, a comparação ajustado × original e o PDF ajuda quem chega pelo GitHub a entender o projeto em segundos (com um currículo fictício, nunca o real).
+14. **e2e com Playwright** — o fluxo completo com um Claude falso.
+15. **Tema escuro** — os tokens já isolam as cores; um bloco `@media (prefers-color-scheme: dark)` na camada `tokens` trocaria a paleta inteira (tinta clara sobre papel escuro) sem tocar em componente.
+16. **Testes visuais** — com o Playwright (sugestão do e2e), capturas das telas comparadas a cada mudança pegariam regressão de estilo, que os testes atuais (pelo texto e pela estrutura) não pegam.

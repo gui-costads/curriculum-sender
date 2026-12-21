@@ -99,6 +99,11 @@ Platform, que é separada da conta do claude.ai). O SDK usado pela API lê esse
 login sozinho. A alternativa é criar uma chave no Console e pôr em
 `ANTHROPIC_API_KEY`.
 
+Para conferir sem gastar nada, com a API rodando, abra
+`http://127.0.0.1:8080/api/llm/status`: `{"status":"ok"}` quer dizer que a chave
+foi aceita e o modelo existe (a tela **Nova vaga** faz essa conferência sozinha
+e avisa se algo estiver errado). Crédito só aparece ao gerar um currículo.
+
 ### 3. Rodar a API
 
 O Go não lê o `.env` sozinho. Carregue-o no terminal e suba a API:

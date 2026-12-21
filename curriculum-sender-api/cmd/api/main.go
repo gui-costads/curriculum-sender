@@ -85,7 +85,10 @@ func run() error {
 	importer := application.NewImportService(claude, docx.Text)
 
 	srv := &http.Server{
-		Addr: ":" + port,
+		// addr, never ":"+port: an empty host means every network interface,
+		// and the Host check alone does not stop another machine on the
+		// network (it can send "Host: localhost").
+		Addr: addr,
 		Handler: api.NewRouter(
 			api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude},
 			api.Config{AllowedHosts: allowedHosts},

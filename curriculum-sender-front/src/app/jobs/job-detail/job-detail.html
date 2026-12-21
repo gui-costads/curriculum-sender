@@ -53,6 +53,23 @@
       [tailored]="tailored.resume"
       [original]="original.hasValue() ? original.value().resume : undefined"
     />
+    <app-cover-letter-panel
+      [letter]="tailored.coverLetter"
+      [writing]="writingLetter()"
+      (write)="writeLetter(posting.id, tailored.id)"
+    />
+    @if (letterProblem(); as problem) {
+      <div role="alert" class="notice notice-problem letter-problem">
+        <p>{{ problem.message }}</p>
+        @if (problem.details.length > 0) {
+          <ul>
+            @for (d of problem.details; track $index) {
+              <li>{{ d }}</li>
+            }
+          </ul>
+        }
+      </div>
+    }
     @if (ignoreError()) {
       <p role="status" class="notice notice-problem">
         Não consegui salvar a lista de termos ignorados. Confira se a API está rodando.

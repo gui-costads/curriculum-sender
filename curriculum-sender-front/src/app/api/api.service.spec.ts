@@ -36,6 +36,7 @@ describe('ApiService', () => {
       month: '2026-12',
       generations: 2,
       imports: 1,
+      coverLetters: 0,
       inputTokens: 13000,
       outputTokens: 4500,
       costMicroUsd: 3550,
@@ -101,6 +102,38 @@ describe('ApiService', () => {
     http.expectOne({ method: 'GET', url: '/api/resume/versions/2' }).flush(body);
 
     expect(await result).toEqual(body);
+  });
+});
+
+describe('ApiService.writeCoverLetter', () => {
+  let api: ApiService;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    api = TestBed.inject(ApiService);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  // An empty JSON body: the API refuses writes that are not JSON (CSRF).
+  it('posts an empty JSON body to the tailored resume of the job, ids encoded', async () => {
+    const result = firstValueFrom(api.writeCoverLetter('a/1', 't 2'));
+
+    const req = http.expectOne({
+      method: 'POST',
+      url: '/api/jobs/a%2F1/tailored-resumes/t%202/cover-letters',
+    });
+    expect(req.request.body).toEqual({});
+    req.flush(
+      { coverLetter: { id: 'c1', createdAt: '', paragraphs: [] } },
+      { status: 201, statusText: 'Created' },
+    );
+
+    expect((await result).id).toBe('c1');
   });
 });
 

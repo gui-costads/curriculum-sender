@@ -3,7 +3,13 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Observable, of, throwError } from 'rxjs';
 import { ApiService } from '../../api/api.service';
-import { JobPostingDetail, Resume, ResumeVersion, TailoredContent } from '../../api/api.models';
+import {
+  CoverLetter,
+  JobPostingDetail,
+  Resume,
+  ResumeVersion,
+  TailoredContent,
+} from '../../api/api.models';
 import { JobDetail } from './job-detail';
 
 const contact = { email: '', phone: '', location: '', links: [] };
@@ -90,6 +96,18 @@ class FakeApi {
     return of(this.ignored);
   }
 
+  letterResult: Observable<CoverLetter> = of({
+    id: 'c1',
+    createdAt: '2026-12-21T18:00:00Z',
+    paragraphs: [{ text: 'Olá, equipe da Acme.', sources: [] }],
+  });
+  letterRequests: [string, string][] = [];
+
+  writeCoverLetter(postingId: string, tailoredId: string) {
+    this.letterRequests.push([postingId, tailoredId]);
+    return this.letterResult;
+  }
+
   getJobPosting(id: string) {
     this.requestedIds.push(id);
     return this.posting;
@@ -164,6 +182,65 @@ describe('JobDetail', () => {
     await fixture.whenStable();
 
     expect(api.savedIgnored).toEqual([[]]);
+  });
+
+  it('writes a cover letter for the shown tailored resume and reloads the detail', async () => {
+    const api = new FakeApi();
+    const { fixture, page } = await render(api);
+
+    page.querySelector<HTMLButtonElement>('app-cover-letter-panel button.write')!.click();
+    await fixture.whenStable();
+
+    expect(api.letterRequests).toEqual([['a1', 't2']]);
+    expect(api.requestedIds).toEqual(['a1', 'a1']); // the letter comes back with the detail
+  });
+
+  it('shows the latest cover letter that came with the tailored resume', async () => {
+    const api = new FakeApi();
+    api.posting = of({
+      ...detail,
+      tailoredResumes: [
+        {
+          ...detail.tailoredResumes[0],
+          coverLetter: {
+            id: 'c1',
+            createdAt: '',
+            paragraphs: [{ text: 'Prezada equipe.', sources: [] }],
+          },
+        },
+        detail.tailoredResumes[1],
+      ],
+    });
+    const { page } = await render(api);
+
+    expect(page.querySelector('app-cover-letter-panel .letter')?.textContent).toContain(
+      'Prezada equipe.',
+    );
+  });
+
+  it.each([
+    [
+      {
+        code: 'fabrication',
+        error: 'x',
+        details: ['paragraphs[1]: number "40%" is not in its sources'],
+      },
+      'fatos que não estão no seu currículo',
+      'paragraphs[1]',
+    ],
+    [{ code: 'letter_failed', error: 'x' }, 'Claude não conseguiu escrever a carta', ''],
+    [{ code: 'llm_no_credit', error: 'x' }, 'sem créditos', ''],
+  ])('explains why the letter was not written (%o)', async (body, message, detailText) => {
+    const api = new FakeApi();
+    api.letterResult = throwError(() => new HttpErrorResponse({ status: 422, error: body }));
+    const { fixture, page } = await render(api);
+
+    page.querySelector<HTMLButtonElement>('app-cover-letter-panel button.write')!.click();
+    await fixture.whenStable();
+
+    const problem = page.querySelector('.letter-problem')?.textContent ?? '';
+    expect(problem).toContain(message);
+    expect(problem).toContain(detailText);
   });
 
   it('shows what generating the tailored resume cost', async () => {

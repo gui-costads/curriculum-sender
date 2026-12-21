@@ -88,6 +88,25 @@ export interface TailoredResume {
   coverage?: JobCoverage;
   /** Absent for tailored resumes saved before usage was recorded. */
   usage?: LlmUsage;
+  /** Only in GET /api/jobs/{id}: the latest cover letter, when there is one. */
+  coverLetter?: CoverLetter;
+}
+
+/**
+ * A cover letter written from a tailored resume. Each paragraph cites the
+ * base highlights it draws on (experience and highlight indexes of the
+ * ResumeVersion used); the API checked that it states nothing else.
+ */
+export interface CoverLetter {
+  id: string;
+  createdAt: string;
+  paragraphs: LetterParagraph[];
+  usage?: LlmUsage;
+}
+
+export interface LetterParagraph {
+  text: string;
+  sources: { experience: number; highlight: number }[];
 }
 
 /** What a call to Claude consumed: a generation (summed over its attempts) or an import. */
@@ -156,6 +175,7 @@ export interface MonthlyUsage {
   month: string;
   generations: number;
   imports: number;
+  coverLetters: number;
   inputTokens: number;
   outputTokens: number;
   /** Sum of the known costs, in millionths of a dollar. */
@@ -171,6 +191,7 @@ export type ApiErrorCode =
   | 'fabrication'
   | 'resume_not_found'
   | 'tailor_failed'
+  | 'letter_failed'
   | LlmErrorCode;
 
 /** Every API error has this body. */

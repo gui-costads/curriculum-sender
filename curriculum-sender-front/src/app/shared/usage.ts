@@ -51,11 +51,13 @@ export function describeMonth(m: MonthlyUsage): string {
   const what = [
     m.generations > 0 ? counted(m.generations, 'geração', 'gerações') : '',
     m.imports > 0 ? counted(m.imports, 'importação', 'importações') : '',
+    m.coverLetters > 0 ? counted(m.coverLetters, 'carta', 'cartas') : '',
   ].filter(Boolean);
+  const list = what.length > 1 ? `${what.slice(0, -1).join(', ')} e ${what.at(-1)}` : what[0];
   const title = `${name[0].toUpperCase()}${name.slice(1)}`;
-  if (m.unknownCost === m.generations + m.imports) {
-    return `${title}: custo desconhecido em ${what.join(' e ')}`; // not US$ 0,00
+  if (m.unknownCost === m.generations + m.imports + m.coverLetters) {
+    return `${title}: custo desconhecido em ${list}`; // not US$ 0,00
   }
   const unknown = m.unknownCost > 0 ? ` (${count.format(m.unknownCost)} sem custo conhecido)` : '';
-  return `${title}: ${formatCost(m.costMicroUsd)} em ${what.join(' e ')}${unknown}`;
+  return `${title}: ${formatCost(m.costMicroUsd)} em ${list}${unknown}`;
 }

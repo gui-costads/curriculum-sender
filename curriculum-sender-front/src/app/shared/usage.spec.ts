@@ -46,6 +46,7 @@ describe('describeMonth', () => {
     month: '2026-12',
     generations: 0,
     imports: 0,
+    coverLetters: 0,
     inputTokens: 0,
     outputTokens: 0,
     costMicroUsd: 0,
@@ -53,6 +54,15 @@ describe('describeMonth', () => {
     ...m,
   });
   const text = (m: Partial<MonthlyUsage>) => describeMonth(month(m)).replace(/\s/g, ' ');
+
+  it('counts cover letters too', () => {
+    expect(text({ generations: 1, coverLetters: 2, costMicroUsd: 3000 })).toBe(
+      'Dezembro de 2026: US$ 0,003 em 1 geração e 2 cartas',
+    );
+    expect(text({ coverLetters: 1, unknownCost: 1 })).toBe(
+      'Dezembro de 2026: custo desconhecido em 1 carta',
+    );
+  });
 
   it('names the month and counts what was spent on', () => {
     expect(text({ generations: 2, imports: 1, costMicroUsd: 3550 })).toBe(

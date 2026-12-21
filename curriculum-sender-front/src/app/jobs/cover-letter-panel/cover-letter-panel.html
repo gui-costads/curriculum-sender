@@ -1,0 +1,39 @@
+<section class="cover-letter" aria-labelledby="cover-letter-title">
+  <header class="row">
+    <h3 id="cover-letter-title">Carta de apresentação</h3>
+    @if (letter(); as current) {
+      <button type="button" class="copy btn" (click)="copyText(current)">
+        {{ copy() === 'copied' ? 'Copiada' : 'Copiar' }}
+      </button>
+    }
+    <button type="button" class="write btn btn-quiet" [disabled]="writing()" (click)="askToWrite()">
+      {{ letter() ? 'Escrever outra' : 'Escrever carta' }}
+    </button>
+  </header>
+
+  @if (writing()) {
+    <p class="working">Escrevendo a carta com o Claude… pode levar cerca de um minuto.</p>
+  }
+  @if (copy() === 'failed') {
+    <p role="status" class="notice">
+      O navegador não deixou copiar: selecione o texto da carta e copie à mão.
+    </p>
+  }
+
+  @if (letter(); as current) {
+    <div class="letter">
+      @for (p of current.paragraphs; track $index) {
+        <p>{{ p.text }}</p>
+      }
+    </div>
+    @if (current.usage; as usage) {
+      <p class="meta usage">{{ describeUsage(usage) }}</p>
+    }
+    <p class="hint">Só tem o que está no seu currículo; confira o tom antes de enviar.</p>
+  } @else if (!writing()) {
+    <p class="hint">
+      Uma carta curta para esta vaga, feita só com os fatos do seu currículo. Cada geração tem um
+      custo.
+    </p>
+  }
+</section>

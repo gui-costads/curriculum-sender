@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
+  CoverLetter,
   ApiError,
   CreateJobRequest,
   CreateJobResponse,
@@ -87,6 +88,18 @@ export class ApiService {
       body.append('files', file, file.name);
     }
     return this.http.post<ImportResult>('/api/resume/import', body);
+  }
+
+  /**
+   * Writes a new cover letter from one tailored resume of the job (Claude,
+   * synchronous). The body is empty JSON: the API refuses writes that are
+   * not JSON, a lock against cross-site requests.
+   */
+  writeCoverLetter(postingId: string, tailoredId: string): Observable<CoverLetter> {
+    const path = `/api/jobs/${encodeURIComponent(postingId)}/tailored-resumes/${encodeURIComponent(tailoredId)}/cover-letters`;
+    return this.http
+      .post<{ coverLetter: CoverLetter }>(path, {})
+      .pipe(map((body) => body.coverLetter));
   }
 
   /** Synchronous on the API side: the answer comes when Claude is done (~1 min). */

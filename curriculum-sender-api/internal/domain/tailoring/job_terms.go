@@ -32,11 +32,19 @@ var (
 // for summary and highlights, written as sentences; the headline is a title,
 // where every word may be capitalized.
 func (d *detector) checkFreeText(path, text string, f freeTextRules, sentences bool) {
+	d.checkLinks(path, text, f)
+	d.checkTerms(path, text, f, sentences)
+}
+
+func (d *detector) checkLinks(path, text string, f freeTextRules) {
 	for _, link := range linkPattern.FindAllString(text, -1) {
 		if !strings.Contains(f.baseText, strings.ToLower(link)) {
 			d.add(path, ErrLinkNotInResume, "%q is not in the resume", link)
 		}
 	}
+}
+
+func (d *detector) checkTerms(path, text string, f freeTextRules, sentences bool) {
 	seen := map[string]bool{}
 	for _, loc := range tokenPattern.FindAllStringIndex(text, -1) {
 		tok := text[loc[0]:loc[1]]

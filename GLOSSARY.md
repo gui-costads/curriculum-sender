@@ -37,6 +37,10 @@ _Avoid_: Generated CV, adapted resume, currículo novo
 A geração de um **TailoredResume** a partir de um **Resume** e de uma **JobDescription**.
 _Avoid_: Generation, adaptação, customização
 
+**CoverLetter**:
+Uma carta de apresentação para uma **JobPosting**, escrita sob demanda a partir de um **TailoredResume** e só com fatos da **ResumeVersion** que ele usou; cada parágrafo cita os highlights em que se apoia. Um **TailoredResume** pode ter várias, e a mais recente é a atual.
+_Avoid_: Carta gerada, motivation letter, e-mail de candidatura
+
 **Fabrication**:
 Qualquer fato de um **TailoredResume** que não exista no **Resume** (experiência, cargo, data, formação, certificação, skill ou conquista); um **Tailoring** com **Fabrication** é rejeitado.
 _Avoid_: Hallucination, invenção (no código)

@@ -31,9 +31,11 @@ type Result struct {
 
 // Translation says whether the job is in another language than the resume.
 // An unknown language counts as the same one: the strict rule applies.
-func (r Result) Translation() Translation {
-	jobLang := strings.ToLower(strings.TrimSpace(r.JobLanguage))
-	resumeLang := strings.ToLower(strings.TrimSpace(r.ResumeLanguage))
+func (r Result) Translation() Translation { return translationOf(r.JobLanguage, r.ResumeLanguage) }
+
+func translationOf(jobLanguage, resumeLanguage string) Translation {
+	jobLang := strings.ToLower(strings.TrimSpace(jobLanguage))
+	resumeLang := strings.ToLower(strings.TrimSpace(resumeLanguage))
 	if jobLang == "" || resumeLang == "" || jobLang == resumeLang {
 		return SameLanguage
 	}

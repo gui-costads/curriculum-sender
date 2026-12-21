@@ -9,6 +9,7 @@ import { llmErrorMessage } from '../../api/llm-errors';
 import { PageHeader } from '../../shared/ui/page-header';
 import { ProblemBox } from '../../shared/ui/problem-box';
 import { HasUnsavedChanges } from '../../shared/unsaved-changes';
+import { describeUsage } from '../../shared/usage';
 import { EditableResume, emptyResume, fromEditable, sameResume, toEditable } from '../editable';
 import { CertificationFields } from '../editor/certification-fields';
 import { EducationFields } from '../editor/education-fields';
@@ -77,7 +78,8 @@ export class ResumePage implements HasUnsavedChanges {
   protected readonly importing = signal(false);
   protected readonly status = signal<string | null>(null);
   protected readonly problem = signal<Problem | null>(null);
-  protected readonly importNotice = signal<{ problems: string[] } | null>(null);
+  /** After an import: what the draft still lacks, and what it cost (if known). */
+  protected readonly importNotice = signal<{ problems: string[]; cost?: string } | null>(null);
 
   constructor() {
     this.api.getResume().subscribe({
@@ -166,7 +168,10 @@ export class ResumePage implements HasUnsavedChanges {
     try {
       const draft = await firstValueFrom(this.api.importResume(files));
       this.model.set(toEditable(draft.resume));
-      this.importNotice.set({ problems: draft.problems });
+      this.importNotice.set({
+        problems: draft.problems,
+        cost: draft.usage && describeUsage(draft.usage),
+      });
     } catch (err) {
       const body = apiError(err);
       const status = err instanceof HttpErrorResponse ? err.status : 0;

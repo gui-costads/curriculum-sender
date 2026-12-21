@@ -265,6 +265,35 @@ describe('ResumePage', () => {
     expect(api.saved).toEqual([]);
   });
 
+  it('says what the import cost, when it is known', async () => {
+    const api = new FakeApi();
+    api.importAnswer = of({
+      resume: saved,
+      problems: [],
+      usage: {
+        model: 'claude-haiku-5-5',
+        inputTokens: 4000,
+        outputTokens: 1500,
+        costMicroUsd: 1150,
+      },
+    });
+    const { page, choose } = await render(api);
+
+    await choose([new File(['%PDF'], 'cv.pdf')]);
+
+    const notice = page.querySelector('.import-notice')!.textContent!.replace(/\s/g, ' ');
+    expect(notice).toContain('Custo estimado: US$ 0,0012');
+    expect(notice).toContain('claude-haiku-5-5');
+  });
+
+  it('shows no cost line when the import has no usage', async () => {
+    const { page, choose } = await render(new FakeApi());
+
+    await choose([new File(['%PDF'], 'cv.pdf')]);
+
+    expect(page.querySelector('.import-notice')!.textContent).not.toContain('Custo');
+  });
+
   it.each<[string, File[], string]>([
     ['no file', [], 'Escolha ao menos um arquivo'],
     [

@@ -6,6 +6,7 @@ import { ApiService } from '../../api/api.service';
 import { ExternalLink } from '../../shared/ui/external-link';
 import { PageHeader } from '../../shared/ui/page-header';
 import { ProblemBox } from '../../shared/ui/problem-box';
+import { describeMonth } from '../../shared/usage';
 import { searchPostings } from '../search';
 
 /** The history: every job posting sent, most recent first. */
@@ -21,6 +22,13 @@ export class JobList {
   // rxResource turns the Observable into signals: isLoading(), error() and
   // value() update by themselves, and the template re-renders when they change.
   protected readonly postings = rxResource({ stream: () => this.api.listJobPostings() });
+
+  // Its own resource: if the spend cannot be read, the list still shows.
+  private readonly usage = rxResource({ stream: () => this.api.getMonthlyUsage() });
+  /** One line per month, most recent first; [] when nothing was spent or on error. */
+  protected readonly spend = computed(() =>
+    this.usage.error() ? [] : (this.usage.value() ?? []).map(describeMonth),
+  );
 
   // A single text field: a plain signal is enough (no form needed).
   protected readonly query = signal('');

@@ -59,3 +59,12 @@
   flex: 1;
   margin: 0;
 }
+
+.spend {
+  margin-top: var(--space-5);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--rule);
+}
+.spend details p {
+  margin: var(--space-1) 0 0;
+}

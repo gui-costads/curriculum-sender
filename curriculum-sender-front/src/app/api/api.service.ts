@@ -12,6 +12,8 @@ import {
   Resume,
   ResumeVersion,
   IgnoredTerms,
+  MonthlyUsage,
+  MonthlyUsageList,
 } from './api.models';
 
 /**
@@ -37,6 +39,11 @@ export class ApiService {
   }
 
   /** The job terms the coverage leaves out (company, footer links...). */
+  /** The Claude spend per month (estimates; the bill is in the Console). */
+  getMonthlyUsage(): Observable<MonthlyUsage[]> {
+    return this.http.get<MonthlyUsageList>('/api/usage/monthly').pipe(map((body) => body.months));
+  }
+
   getIgnoredTerms(): Observable<string[]> {
     return this.http
       .get<IgnoredTerms>('/api/coverage/ignored-terms')

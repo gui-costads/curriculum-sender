@@ -30,6 +30,23 @@ describe('ApiService', () => {
     expect(await result).toBeUndefined();
   });
 
+  it('reads the Claude spend per month', async () => {
+    const result = firstValueFrom(api.getMonthlyUsage());
+    const month = {
+      month: '2026-12',
+      generations: 2,
+      imports: 1,
+      inputTokens: 13000,
+      outputTokens: 4500,
+      costMicroUsd: 3550,
+      unknownCost: 0,
+    };
+
+    http.expectOne({ method: 'GET', url: '/api/usage/monthly' }).flush({ months: [month] });
+
+    expect(await result).toEqual([month]);
+  });
+
   it('reads the job terms the coverage ignores', async () => {
     const result = firstValueFrom(api.getIgnoredTerms());
 

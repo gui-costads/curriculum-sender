@@ -87,11 +87,11 @@ export interface TailoredResume {
   /** Only in GET /api/jobs/{id}. */
   coverage?: JobCoverage;
   /** Absent for tailored resumes saved before usage was recorded. */
-  usage?: TailoredUsage;
+  usage?: LlmUsage;
 }
 
-/** What generating it consumed, summed over the attempts. */
-export interface TailoredUsage {
+/** What a call to Claude consumed: a generation (summed over its attempts) or an import. */
+export interface LlmUsage {
   model: string;
   inputTokens: number;
   outputTokens: number;
@@ -142,6 +142,26 @@ export interface CreateJobResponse {
 export interface ImportResult {
   resume: Resume;
   problems: string[];
+  /** What the import cost; absent when unknown. */
+  usage?: LlmUsage;
+}
+
+/** GET /api/usage/monthly: the Claude spend per UTC month, most recent first. */
+export interface MonthlyUsageList {
+  months: MonthlyUsage[];
+}
+
+export interface MonthlyUsage {
+  /** YYYY-MM, UTC (like the Console's monthly spend). */
+  month: string;
+  generations: number;
+  imports: number;
+  inputTokens: number;
+  outputTokens: number;
+  /** Sum of the known costs, in millionths of a dollar. */
+  costMicroUsd: number;
+  /** Entries left out of costMicroUsd (price unknown, or saved before costs were recorded). */
+  unknownCost: number;
 }
 
 /** Codes the front branches on; the summary (error) is for people. */

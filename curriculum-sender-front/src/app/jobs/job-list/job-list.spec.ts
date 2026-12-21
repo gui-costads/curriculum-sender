@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Observable, NEVER, of, throwError } from 'rxjs';
 import { ApiService } from '../../api/api.service';
-import { JobPosting } from '../../api/api.models';
+import { JobPosting, MonthlyUsage } from '../../api/api.models';
 import { JobList } from './job-list';
 
 const postings: JobPosting[] = [
@@ -23,13 +23,30 @@ const postings: JobPosting[] = [
   },
 ];
 
-// A hand-written fake of the service: the component only needs this method.
-async function render(response: Observable<JobPosting[]>, { wait = true } = {}) {
+const december: MonthlyUsage = {
+  month: '2026-12',
+  generations: 2,
+  imports: 1,
+  inputTokens: 13000,
+  outputTokens: 4500,
+  costMicroUsd: 3550,
+  unknownCost: 0,
+};
+const november: MonthlyUsage = { ...december, month: '2026-11', imports: 0, costMicroUsd: 2400 };
+
+// A hand-written fake of the service: the component only needs these methods.
+async function render(
+  response: Observable<JobPosting[]>,
+  { wait = true, usage = of<MonthlyUsage[]>([]) } = {},
+) {
   TestBed.configureTestingModule({
     imports: [JobList],
     providers: [
       provideRouter([]),
-      { provide: ApiService, useValue: { listJobPostings: () => response } },
+      {
+        provide: ApiService,
+        useValue: { listJobPostings: () => response, getMonthlyUsage: () => usage },
+      },
     ],
   });
   const fixture = TestBed.createComponent(JobList);
@@ -42,6 +59,29 @@ async function render(response: Observable<JobPosting[]>, { wait = true } = {}) 
 }
 
 describe('JobList', () => {
+  it('shows what Claude cost in the latest month, as an estimate', async () => {
+    const page = await render(of(postings), { usage: of([december, november]) });
+
+    const spend = page.querySelector('.spend')!;
+    expect(spend.textContent).toContain('Dezembro de 2026');
+    expect(spend.textContent).toContain('2 gerações e 1 importação');
+    expect(spend.textContent).toContain('Console'); // the real bill is there
+    // Older months stay folded away.
+    const older = spend.querySelector('details')!;
+    expect(older.open).toBe(false);
+    expect(older.textContent).toContain('Novembro de 2026');
+  });
+
+  it('shows no spend when nothing was spent, or when it cannot be read', async () => {
+    let page = await render(of(postings));
+    expect(page.querySelector('.spend')).toBeNull();
+
+    TestBed.resetTestingModule();
+    page = await render(of(postings), { usage: throwError(() => new Error('down')) });
+    expect(page.querySelector('.spend')).toBeNull();
+    expect(page.querySelectorAll('li')).toHaveLength(2); // the list is not affected
+  });
+
   it('lists each job posting, linking to its detail page', async () => {
     const page = await render(of(postings));
 

@@ -56,3 +56,22 @@
     }
   }
 }
+
+@let months = spend();
+@if (months.length > 0) {
+  <section class="spend" aria-label="Gasto com o Claude">
+    <p class="meta">Gasto com o Claude · {{ months[0] }}</p>
+    @if (months.length > 1) {
+      <details>
+        <summary class="meta">Meses anteriores</summary>
+        @for (line of months.slice(1); track line) {
+          <p class="meta">{{ line }}</p>
+        }
+      </details>
+    }
+    <p class="hint">
+      Estimativa pelo preço do dia de cada geração e importação. A fatura e o limite de gasto estão
+      no Console da Anthropic.
+    </p>
+  </section>
+}

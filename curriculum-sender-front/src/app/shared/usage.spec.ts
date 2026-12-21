@@ -1,0 +1,90 @@
+import { MonthlyUsage } from '../api/api.models';
+import { describeMonth, describeUsage, formatCost } from './usage';
+
+describe('formatCost', () => {
+  it.each([
+    [2400, 'US$ 0,0024'],
+    [42000, 'US$ 0,042'],
+    [440, 'US$ 0,0004'],
+    [1234567, 'US$ 1,23'],
+    [10, 'menos de US$ 0,0001'],
+    [0, 'US$ 0,00'],
+  ])('%i millionths → %s', (micro, text) => {
+    expect(formatCost(micro).replace(/\s/g, ' ')).toBe(text);
+  });
+});
+
+describe('describeUsage', () => {
+  it('shows the cost, the tokens and the model', () => {
+    const text = describeUsage({
+      model: 'claude-haiku-5-5',
+      inputTokens: 9000,
+      outputTokens: 3000,
+      costMicroUsd: 2400,
+    }).replace(/\s/g, ' ');
+
+    expect(text).toBe(
+      'Custo estimado: US$ 0,0024 · 9.000 tokens de entrada e 3.000 de saída · claude-haiku-5-5',
+    );
+  });
+
+  it('says when the price of the model is not known', () => {
+    const text = describeUsage({
+      model: 'claude-future-9',
+      inputTokens: 100,
+      outputTokens: 10,
+      costMicroUsd: null,
+    });
+
+    expect(text).toContain('Custo desconhecido');
+    expect(text).toContain('100 tokens de entrada');
+  });
+});
+
+describe('describeMonth', () => {
+  const month = (m: Partial<MonthlyUsage>): MonthlyUsage => ({
+    month: '2026-12',
+    generations: 0,
+    imports: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    costMicroUsd: 0,
+    unknownCost: 0,
+    ...m,
+  });
+  const text = (m: Partial<MonthlyUsage>) => describeMonth(month(m)).replace(/\s/g, ' ');
+
+  it('names the month and counts what was spent on', () => {
+    expect(text({ generations: 2, imports: 1, costMicroUsd: 3550 })).toBe(
+      'Dezembro de 2026: US$ 0,0036 em 2 gerações e 1 importação',
+    );
+  });
+
+  it('uses the singular and leaves out what did not happen', () => {
+    expect(text({ month: '2026-01', generations: 1, costMicroUsd: 2400 })).toBe(
+      'Janeiro de 2026: US$ 0,0024 em 1 geração',
+    );
+    expect(text({ imports: 2, costMicroUsd: 1150 })).toBe(
+      'Dezembro de 2026: US$ 0,0012 em 2 importações',
+    );
+  });
+
+  // The month comes from the API in UTC: it must not shift to November in
+  // a time zone behind UTC (e.g. São Paulo).
+  it('does not shift the month with the time zone', () => {
+    expect(text({ month: '2026-12', generations: 1 })).toMatch(/^Dezembro de 2026/);
+  });
+
+  // US$ 0,00 would read as "it was free".
+  it('does not show a zero total when no cost of the month is known', () => {
+    expect(text({ generations: 1, unknownCost: 1 })).toBe(
+      'Dezembro de 2026: custo desconhecido em 1 geração',
+    );
+  });
+
+  it('says how many have no known cost, so the total is not taken as complete', () => {
+    expect(text({ generations: 2, costMicroUsd: 2400, unknownCost: 1 })).toBe(
+      'Dezembro de 2026: US$ 0,0024 em 2 gerações (1 sem custo conhecido)',
+    );
+  });
+});

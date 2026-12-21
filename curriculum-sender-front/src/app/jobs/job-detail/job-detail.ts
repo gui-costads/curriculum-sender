@@ -9,7 +9,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { ProblemBox } from '../../shared/ui/problem-box';
 import { TailoredView } from '../tailored-view/tailored-view';
 import { CoveragePanel } from '../coverage-panel/coverage-panel';
-import { describeUsage } from '../usage';
+import { describeUsage } from '../../shared/usage';
 
 /** One job posting: its tailored resumes, each compared with its source. */
 @Component({

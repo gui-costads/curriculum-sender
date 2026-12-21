@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
 import { JobCoverage } from '../../api/api.models';
 
 /**
@@ -14,6 +14,11 @@ import { JobCoverage } from '../../api/api.models';
 })
 export class CoveragePanel {
   readonly coverage = input.required<JobCoverage>();
+  /** Terms the Owner chose to hide; the API already left them out of coverage. */
+  readonly ignored = input<string[]>([]);
+  /** The page saves the list: this component only says what was asked. */
+  readonly ignore = output<string>();
+  readonly restore = output<string>();
 
   protected readonly empty = computed(() => {
     const c = this.coverage();

@@ -58,3 +58,46 @@ li + li::before {
 .used li {
   color: var(--ink-soft);
 }
+
+li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.15rem;
+}
+
+/* The × next to a term: quiet until pointed at, like a proofreader's mark. */
+.dismiss {
+  border: 0;
+  background: none;
+  padding: 0 0.15rem;
+  font: inherit;
+  line-height: 1;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.dismiss:hover,
+.dismiss:focus-visible {
+  color: var(--mark);
+}
+
+.ignored {
+  margin-top: var(--space-3);
+}
+
+.ignored summary {
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.ignored ul {
+  margin-top: var(--space-2);
+}
+
+.restore {
+  font-size: var(--size-small);
+}

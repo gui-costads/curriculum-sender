@@ -94,6 +94,11 @@ export interface TailoredResume {
  * (unmistakable technical terms) and names the base does not have (maybe a
  * technology, maybe the company or a city).
  */
+/** GET/PUT /api/coverage/ignored-terms. */
+export interface IgnoredTerms {
+  terms: string[];
+}
+
 export interface JobCoverage {
   used: string[];
   unused: string[];

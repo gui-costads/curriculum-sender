@@ -26,13 +26,17 @@ type Coverage struct {
 	Unsure []string
 }
 
-// NewCoverage sorts the job's terms by where they appear.
-func NewCoverage(job string, base resume.Resume, tailored Content) Coverage {
+// NewCoverage sorts the job's terms by where they appear, leaving out the
+// ones the Owner chose to ignore.
+func NewCoverage(job string, base resume.Resume, tailored Content, ignored IgnoredTerms) Coverage {
 	inTailored := tokenSet(contentText(tailored))
 	inBase := tokenSet(allText(base))
 
 	var c Coverage
 	for _, t := range termsOf(job) {
+		if ignored.has(t.key) {
+			continue
+		}
 		switch {
 		case has(inTailored, t.key):
 			c.Used = append(c.Used, t.spelling)

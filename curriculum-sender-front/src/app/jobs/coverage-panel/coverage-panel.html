@@ -11,7 +11,18 @@
           <dd>
             <ul>
               @for (term of c.missing; track term) {
-                <li>{{ term }}</li>
+                <li>
+                  <span class="term">{{ term }}</span>
+                  <button
+                    type="button"
+                    class="dismiss"
+                    title="Ignorar"
+                    [attr.aria-label]="'Ignorar ' + term"
+                    (click)="ignore.emit(term)"
+                  >
+                    ×
+                  </button>
+                </li>
               }
             </ul>
           </dd>
@@ -23,10 +34,24 @@
           <dd>
             <ul>
               @for (term of c.unsure; track term) {
-                <li>{{ term }}</li>
+                <li>
+                  <span class="term">{{ term }}</span>
+                  <button
+                    type="button"
+                    class="dismiss"
+                    title="Ignorar"
+                    [attr.aria-label]="'Ignorar ' + term"
+                    (click)="ignore.emit(term)"
+                  >
+                    ×
+                  </button>
+                </li>
               }
             </ul>
-            <p class="hint">Podem ser tecnologias, mas também a empresa, uma cidade ou um cargo.</p>
+            <p class="hint">
+              Podem ser tecnologias, mas também a empresa, uma cidade ou um cargo. O × esconde um
+              termo desta lista em todas as vagas.
+            </p>
           </dd>
         </div>
       }
@@ -36,7 +61,9 @@
           <dd>
             <ul>
               @for (term of c.unused; track term) {
-                <li>{{ term }}</li>
+                <li>
+                  <span class="term">{{ term }}</span>
+                </li>
               }
             </ul>
           </dd>
@@ -48,7 +75,9 @@
           <dd>
             <ul>
               @for (term of c.used; track term) {
-                <li>{{ term }}</li>
+                <li>
+                  <span class="term">{{ term }}</span>
+                </li>
               }
             </ul>
           </dd>
@@ -61,5 +90,28 @@
         o que for verdade: o ajuste nunca inventa, e a verificação recusa o que não estiver no base.
       </p>
     }
+  }
+  @if (ignored().length) {
+    <details class="ignored">
+      <summary>Termos ignorados ({{ ignored().length }})</summary>
+      <ul>
+        @for (term of ignored(); track term) {
+          <li>
+            <span class="term">{{ term }}</span>
+            <button
+              type="button"
+              class="btn-quiet restore"
+              [attr.aria-label]="'Voltar a mostrar ' + term"
+              (click)="restore.emit(term)"
+            >
+              voltar
+            </button>
+          </li>
+        }
+      </ul>
+      <p class="hint">
+        Só deixam de aparecer nesta lista. A verificação de invenção continua valendo para eles.
+      </p>
+    </details>
   }
 </section>

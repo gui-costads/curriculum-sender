@@ -11,6 +11,7 @@ import {
   JobPostingList,
   Resume,
   ResumeVersion,
+  IgnoredTerms,
 } from './api.models';
 
 /**
@@ -33,6 +34,20 @@ export class ApiService {
    */
   checkLlm(): Observable<void> {
     return this.http.get<unknown>('/api/llm/status').pipe(map(() => undefined));
+  }
+
+  /** The job terms the coverage leaves out (company, footer links...). */
+  getIgnoredTerms(): Observable<string[]> {
+    return this.http
+      .get<IgnoredTerms>('/api/coverage/ignored-terms')
+      .pipe(map((body) => body.terms));
+  }
+
+  /** Replaces the whole list; answers with it as stored (trimmed, sorted). */
+  saveIgnoredTerms(terms: readonly string[]): Observable<string[]> {
+    return this.http
+      .put<IgnoredTerms>('/api/coverage/ignored-terms', { terms })
+      .pipe(map((body) => body.terms));
   }
 
   listJobPostings(): Observable<JobPosting[]> {

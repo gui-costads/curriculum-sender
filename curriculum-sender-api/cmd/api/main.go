@@ -80,12 +80,12 @@ func run() error {
 		resumeRepo, jobRepo, fetcher.New(),
 		claude, tailoredRepo, time.Now,
 	)
-	jobs := application.NewJobService(jobRepo, tailoredRepo, resumeRepo)
+	jobs := application.NewJobService(jobRepo, tailoredRepo, resumeRepo, postgres.NewIgnoredTermsRepository(db))
 	// docx.Text is a plain function: it is the dependency itself.
 	importer := application.NewImportService(claude, docx.Text)
 
 	srv := newServer(addr, api.NewRouter(
-		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude},
+		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude, Ignored: jobs},
 		api.Config{AllowedHosts: allowedHosts},
 	))
 

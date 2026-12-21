@@ -63,7 +63,7 @@ func TestNewCoverage(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := NewCoverage(tt.job, b, tailored)
+			got := NewCoverage(tt.job, b, tailored, IgnoredTerms{})
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("NewCoverage =\n %+v\nwant\n %+v", got, tt.want)
 			}
@@ -84,7 +84,7 @@ func TestNewCoverage_ReadsEveryTailoredText(t *testing.T) {
 		Experiences: []Experience{{Role: "Dev Kafka", Highlights: []Highlight{{Text: "Automatizou com Terraform"}}}},
 	}
 
-	got := NewCoverage("Precisamos de Docker, Redis, Kafka e Terraform.", b, tailored)
+	got := NewCoverage("Precisamos de Docker, Redis, Kafka e Terraform.", b, tailored, IgnoredTerms{})
 
 	want := Coverage{Used: []string{"Docker", "Redis", "Kafka", "Terraform"}}
 	if !reflect.DeepEqual(got, want) {

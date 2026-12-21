@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, input, linkedSignal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../api/api.service';
@@ -53,6 +53,36 @@ export class JobDetail {
     params: () => this.current()?.resumeVersion,
     stream: ({ params: version }) => this.api.getResumeVersion(version),
   });
+
+  // The terms the coverage leaves out: one list for every job.
+  protected readonly ignored = rxResource({ stream: () => this.api.getIgnoredTerms() });
+  protected readonly ignoredTerms = computed(() =>
+    this.ignored.hasValue() ? this.ignored.value() : [],
+  );
+  protected readonly ignoreError = signal(false);
+
+  protected ignoreTerm(term: string) {
+    this.saveIgnored([...this.ignoredTerms(), term]);
+  }
+
+  protected restoreTerm(term: string) {
+    const key = term.toLowerCase();
+    this.saveIgnored(this.ignoredTerms().filter((t) => t.toLowerCase() !== key));
+  }
+
+  // The API filters the coverage, so after saving the detail is fetched
+  // again. reload() keeps the current value on screen meanwhile (status
+  // 'reloading', not 'loading'), so the page does not blank out.
+  private saveIgnored(terms: string[]) {
+    this.ignoreError.set(false);
+    this.api.saveIgnoredTerms(terms).subscribe({
+      next: (saved) => {
+        this.ignored.set(saved);
+        this.detail.reload();
+      },
+      error: () => this.ignoreError.set(true),
+    });
+  }
 
   protected readonly notFound = computed(() => {
     const error = this.detail.error();

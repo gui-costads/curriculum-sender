@@ -72,6 +72,18 @@ class FakeApi {
   requestedIds: string[] = [];
   requestedVersions: number[] = [];
 
+  ignored: string[] = ['Linkedin'];
+  savedIgnored: string[][] = [];
+
+  getIgnoredTerms() {
+    return of(this.ignored);
+  }
+  saveIgnoredTerms(terms: string[]) {
+    this.savedIgnored.push(terms);
+    this.ignored = [...terms].sort();
+    return of(this.ignored);
+  }
+
   getJobPosting(id: string) {
     this.requestedIds.push(id);
     return this.posting;
@@ -114,13 +126,38 @@ describe('JobDetail', () => {
     expect(api.requestedVersions).toEqual([2]);
     expect(page.querySelector('.rewritten')?.textContent).toContain('rewritten newest');
     expect(page.querySelector('.original')?.textContent).toContain('original of newest');
-    expect(page.querySelector('details')?.textContent).toContain('We need Go.');
+    expect(page.querySelector('details.job-text')?.textContent).toContain('We need Go.');
   });
 
   it('shows the coverage of the job terms for the current tailored resume', async () => {
     const { page } = await render(new FakeApi());
 
     expect(page.querySelector('app-coverage-panel .missing')?.textContent).toContain('AWS');
+  });
+
+  it('ignores a term: saves the new list and reloads the coverage, without blanking the page', async () => {
+    const api = new FakeApi();
+    const { fixture, page } = await render(api);
+
+    page.querySelector<HTMLButtonElement>('button[aria-label="Ignorar AWS"]')!.click();
+    fixture.detectChanges();
+    expect(page.querySelector('.working')).toBeNull(); // no "Carregando…" flash
+    await fixture.whenStable();
+
+    expect(api.savedIgnored).toEqual([['Linkedin', 'AWS']]);
+    expect(api.requestedIds).toEqual(['a1', 'a1']); // coverage comes from the API
+  });
+
+  it('brings an ignored term back', async () => {
+    const api = new FakeApi();
+    const { fixture, page } = await render(api);
+
+    page
+      .querySelector<HTMLButtonElement>('button[aria-label="Voltar a mostrar Linkedin"]')!
+      .click();
+    await fixture.whenStable();
+
+    expect(api.savedIgnored).toEqual([[]]);
   });
 
   it('switches to an older tailored resume and its own resume version', async () => {

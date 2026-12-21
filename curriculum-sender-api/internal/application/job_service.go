@@ -15,10 +15,11 @@ type JobService struct {
 	jobs     job.Repository
 	tailored tailoring.Repository
 	resumes  resume.Repository // the ResumeVersions, for each tailored resume's coverage
+	ignored  tailoring.IgnoredTermsRepository
 }
 
-func NewJobService(jobs job.Repository, tailored tailoring.Repository, resumes resume.Repository) *JobService {
-	return &JobService{jobs: jobs, tailored: tailored, resumes: resumes}
+func NewJobService(jobs job.Repository, tailored tailoring.Repository, resumes resume.Repository, ignored tailoring.IgnoredTermsRepository) *JobService {
+	return &JobService{jobs: jobs, tailored: tailored, resumes: resumes, ignored: ignored}
 }
 
 // JobPostingDetail is a JobPosting with its TailoredResumes, most recent
@@ -63,6 +64,10 @@ func (s *JobService) GetJobPosting(ctx context.Context, rawID string) (JobPostin
 // coverage compares each tailored resume with the ResumeVersion it was made
 // from. Several tailored resumes often share a version: each is read once.
 func (s *JobService) coverage(ctx context.Context, tailored []tailoring.TailoredResume) (map[tailoring.ID]tailoring.Coverage, error) {
+	ignored, err := s.ignored.Get(ctx)
+	if err != nil {
+		return nil, err
+	}
 	versions := map[int]resume.Resume{}
 	out := make(map[tailoring.ID]tailoring.Coverage, len(tailored))
 	for _, t := range tailored {
@@ -75,7 +80,25 @@ func (s *JobService) coverage(ctx context.Context, tailored []tailoring.Tailored
 			base = v.Content()
 			versions[t.ResumeVersion()] = base
 		}
-		out[t.ID()] = tailoring.NewCoverage(t.JobDescription().String(), base, t.Content())
+		out[t.ID()] = tailoring.NewCoverage(t.JobDescription().String(), base, t.Content(), ignored)
 	}
 	return out, nil
+}
+
+// IgnoredTerms returns the job terms the coverage leaves out.
+func (s *JobService) IgnoredTerms(ctx context.Context) (tailoring.IgnoredTerms, error) {
+	return s.ignored.Get(ctx)
+}
+
+// SaveIgnoredTerms replaces the list and returns it as stored (trimmed,
+// without repeats, sorted). An invalid list is not stored.
+func (s *JobService) SaveIgnoredTerms(ctx context.Context, raw []string) (tailoring.IgnoredTerms, error) {
+	terms, err := tailoring.NewIgnoredTerms(raw)
+	if err != nil {
+		return tailoring.IgnoredTerms{}, err
+	}
+	if err := s.ignored.Save(ctx, terms); err != nil {
+		return tailoring.IgnoredTerms{}, err
+	}
+	return terms, nil
 }

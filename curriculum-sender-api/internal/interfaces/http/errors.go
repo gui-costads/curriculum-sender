@@ -61,6 +61,8 @@ func writeDomainError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "job posting not found", nil)
 	case errors.Is(err, tailoring.ErrFabrication):
 		writeCodedError(w, http.StatusUnprocessableEntity, "fabrication", "the tailored resume had facts that are not in your resume, even after a new attempt; nothing was saved", details(err))
+	case errors.Is(err, tailoring.ErrInvalidIgnoredTerms):
+		writeError(w, http.StatusUnprocessableEntity, "ignored terms are invalid", details(err))
 	case errors.Is(err, tailoring.ErrTailorFailed):
 		// 502 Bad Gateway: the upstream service (Claude) gave an unusable answer.
 		writeCodedError(w, http.StatusBadGateway, "tailor_failed", "Claude could not generate the tailored resume", []string{err.Error()})

@@ -1,6 +1,6 @@
 <a class="back meta" routerLink="/vagas">← Vagas</a>
 
-@if (detail.isLoading()) {
+@if (detail.status() === 'loading') {
   <p class="working">Carregando…</p>
 } @else if (notFound()) {
   <app-problem-box message="Vaga não encontrada." />
@@ -50,10 +50,20 @@
       [tailored]="tailored.resume"
       [original]="original.hasValue() ? original.value().resume : undefined"
     />
-    @if (tailored.coverage; as coverage) {
-      <app-coverage-panel [coverage]="coverage" />
+    @if (ignoreError()) {
+      <p role="status" class="notice notice-problem">
+        Não consegui salvar a lista de termos ignorados. Confira se a API está rodando.
+      </p>
     }
-    <details>
+    @if (tailored.coverage; as coverage) {
+      <app-coverage-panel
+        [coverage]="coverage"
+        [ignored]="ignoredTerms()"
+        (ignore)="ignoreTerm($event)"
+        (restore)="restoreTerm($event)"
+      />
+    }
+    <details class="job-text">
       <summary>Descrição da vaga usada</summary>
       <p class="description">{{ tailored.jobDescription }}</p>
     </details>

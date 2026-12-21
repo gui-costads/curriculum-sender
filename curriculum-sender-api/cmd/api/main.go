@@ -87,7 +87,7 @@ func run() error {
 	srv := &http.Server{
 		Addr: ":" + port,
 		Handler: api.NewRouter(
-			api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs},
+			api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude},
 			api.Config{AllowedHosts: allowedHosts},
 		),
 		// Without a header timeout a slow client could hold a connection forever.

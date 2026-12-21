@@ -17,6 +17,7 @@ type Services struct {
 	Importer ResumeImporter
 	Tailor   JobTailorer
 	Jobs     JobReader
+	LLM      LLMChecker
 }
 
 // NewRouter builds the API's routes. Since Go 1.22, http.ServeMux understands
@@ -36,6 +37,7 @@ func NewRouter(s Services, cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/jobs", jh.post)
 	mux.HandleFunc("GET /api/jobs", jh.list)
 	mux.HandleFunc("GET /api/jobs/{id}", jh.get)
+	mux.HandleFunc("GET /api/llm/status", llmHandlers{checker: s.LLM}.status)
 	return secure(mux, cfg)
 }
 

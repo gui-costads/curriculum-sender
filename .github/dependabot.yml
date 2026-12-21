@@ -1,0 +1,52 @@
+# Dependabot opens pull requests when a dependency has a new version; the CI
+# tests each one before it is merged (by the Owner, never automatically).
+#
+# Security choices:
+# - cooldown: a version is only proposed after it has been public for some
+#   days. Hijacked packages are usually found and pulled within hours/days,
+#   so we don't install them on day one. Security fixes ignore the cooldown.
+# - grouped minor/patch updates: fewer pull requests, so each one gets read.
+# - Angular majors are left out: they need `ng update` (code migrations),
+#   done by hand.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /curriculum-sender-api
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      go-minor-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "deps(api)"
+
+  - package-ecosystem: npm
+    directory: /curriculum-sender-front
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "@angular*"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: "deps(front)"
+
+  # Updates the commit SHAs pinned in .github/workflows (and the "# vX.Y.Z"
+  # comment next to them).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "deps(ci)"

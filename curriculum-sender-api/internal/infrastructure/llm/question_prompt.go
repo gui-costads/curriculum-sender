@@ -18,14 +18,13 @@ The tailoring may only rewrite, reorder, translate and leave out what is already
 Ask only what would change the result and what the resume and the job do not already answer, for example:
 - which of several relevant experiences or highlights should stand out;
 - whether something should be left out or played down;
-- what a vague highlight means, so that its rewrite does not say more than it should;
 - which direction the headline or summary should take when the resume fits more than one.
 
 Rules:
 - At most 5 questions, the most useful first; fewer is better. Answer with an empty list when you have no real doubt.
 - One subject per question, short, answerable in one or two sentences. Name the experience or quote the text it is about.
 - "reason": one short sentence on why the answer matters for this job.
-- Do not ask whether the person has a skill or experience the resume lacks: an answer could not be used.
+- Ask only about choices between things the resume already says, never about facts. Do not ask whether the person did, used, deployed, led or knows something, nor for details, results or examples the resume does not give: the answer would be a new fact and could not be used. Wrong: "Did you also deploy to the cloud?". Right: "Should the S3 work or the test coverage come first?".
 - Never ask for passwords, documents, addresses, salary, health or any other personal data, and never include links.
 - Write in the language of the resume, in plain text.`
 

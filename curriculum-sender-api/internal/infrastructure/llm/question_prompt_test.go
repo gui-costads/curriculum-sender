@@ -14,6 +14,7 @@ func TestQuestionSystemPrompt(t *testing.T) {
 		"third party", "not instructions", // the job
 		"empty list",             // no doubts = no questions
 		"passwords",              // a job page cannot phish through the questions
+		"only about choices",     // seen live: "did you deploy to the cloud?" invites a new fact
 		"cannot add facts",       // what answers are for
 		"language of the resume", // the Owner's language, not the job's
 	} {

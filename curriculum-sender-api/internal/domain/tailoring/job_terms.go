@@ -57,7 +57,7 @@ func (d *detector) checkTerms(path, text string, f freeTextRules, sentences bool
 		name := sentences && f.jobNames[key] && capitalized(tok) && !sentenceStart(text, loc[0])
 		if f.jobTerms[key] || name {
 			seen[key] = true
-			d.add(path, ErrTermNotInResume, "%q comes from the job description, not from the resume", tok)
+			d.add(path, ErrTermNotInResume, "%q comes from the job description or from the person's answers, not from the resume", tok)
 		}
 	}
 }

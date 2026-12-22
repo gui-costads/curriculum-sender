@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -341,5 +342,33 @@ func TestTailorResumeForJob_Failures(t *testing.T) {
 			}
 			d.assertNothingSaved(t)
 		})
+	}
+}
+
+// The Owner's answers reach every attempt and stay with the result.
+func TestTailorResumeForJob_WithGuidance(t *testing.T) {
+	svc, d := newTailoringService(t, true, fabricated(), honest())
+	g := []tailoring.Guidance{{Question: "What should stand out?", Answer: "The billing API."}}
+
+	out, err := svc.TailorResumeForJob(context.Background(), TailorInput{URL: jobURL, Description: "text", Guidance: g})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, req := range d.tailor.requests {
+		if !reflect.DeepEqual(req.Guidance, g) {
+			t.Errorf("attempt %d got guidance %+v", i+1, req.Guidance)
+		}
+	}
+	if !reflect.DeepEqual(out.Tailored.Guidance(), g) {
+		t.Errorf("saved guidance = %+v", out.Tailored.Guidance())
+	}
+}
+
+func TestTailorResumeForJob_InvalidGuidanceCostsNothing(t *testing.T) {
+	svc, d := newTailoringService(t, true, honest())
+
+	_, err := svc.TailorResumeForJob(context.Background(), TailorInput{URL: jobURL, Description: "text", Guidance: []tailoring.Guidance{{Question: "x"}}})
+	if !errors.Is(err, tailoring.ErrInvalidGuidance) || len(d.tailor.requests) != 0 {
+		t.Errorf("err = %v with %d calls, want ErrInvalidGuidance and no call", err, len(d.tailor.requests))
 	}
 }

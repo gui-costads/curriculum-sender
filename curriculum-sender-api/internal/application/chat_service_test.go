@@ -62,6 +62,7 @@ func newChatSetup(t *testing.T) chatSetup {
 	if err != nil {
 		t.Fatal(err)
 	}
+	tr = tr.WithGuidance([]tailoring.Guidance{{Question: "Focus?", Answer: "APIs"}})
 	explainer := &fakeExplainer{answer: tailoring.Answer{
 		Text:  "O highlight foi reescrito a partir do original 0.",
 		Usage: usage.Usage{Model: "claude-haiku-5-5", InputTokens: 4000, OutputTokens: 200, CostMicroUSD: 500, CostKnown: true},
@@ -90,7 +91,8 @@ func TestAsk_AnswersFromTheTailoredResumeAndItsSources(t *testing.T) {
 	}
 	req := s.explainer.requests[0]
 	if req.Resume.Name != "Ada" || req.Tailored.Headline != "Go Developer" || req.Job.String() != "Hiring a Go developer." ||
-		req.JobTitle != "Go Developer" || req.Company != "Example Inc" || req.Letter != nil || len(req.Messages) != 1 {
+		req.JobTitle != "Go Developer" || req.Company != "Example Inc" || req.Letter != nil || len(req.Messages) != 1 ||
+		len(req.Guidance) != 1 || req.Guidance[0].Answer != "APIs" {
 		t.Errorf("request = %+v", req)
 	}
 	// Paid for: it counts in the month's spend.

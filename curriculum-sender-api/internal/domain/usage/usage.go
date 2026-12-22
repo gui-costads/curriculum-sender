@@ -44,6 +44,7 @@ type MonthlyTotal struct {
 	Generations, Imports      int
 	CoverLetters              int
 	ChatAnswers               int
+	QuestionRounds            int // asked before tailoring
 	InputTokens, OutputTokens int64
 	CostMicroUSD              int64 // sum of the known costs
 	// UnknownCost counts the entries whose cost is not in CostMicroUSD: an

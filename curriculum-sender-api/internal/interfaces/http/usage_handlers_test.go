@@ -27,7 +27,7 @@ func TestMonthlyUsage(t *testing.T) {
 	}}
 	rec := do(t, newUsageRouter(f), http.MethodGet, "/api/usage/monthly", "")
 
-	want := `{"months":[{"month":"2026-12","generations":2,"imports":1,"coverLetters":0,"chatAnswers":0,"inputTokens":13000,"outputTokens":4500,"costMicroUsd":3550,"unknownCost":1}]}`
+	want := `{"months":[{"month":"2026-12","generations":2,"imports":1,"coverLetters":0,"chatAnswers":0,"questionRounds":0,"inputTokens":13000,"outputTokens":4500,"costMicroUsd":3550,"unknownCost":1}]}`
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
 		t.Errorf("got %d %s\nwant 200 %s", rec.Code, rec.Body, want)
 	}

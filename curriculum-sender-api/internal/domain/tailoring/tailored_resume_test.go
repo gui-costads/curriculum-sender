@@ -32,7 +32,7 @@ func TestNewTailoredResume_KeepsWhatWasUsed(t *testing.T) {
 	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
 	content := tailored(t)
 
-	tr, err := NewTailoredResume(posting, version, desc, Result{Content: content, JobLanguage: "en", ResumeLanguage: "en"}, now)
+	tr, err := NewTailoredResume(posting, version, desc, nil, Result{Content: content, JobLanguage: "en", ResumeLanguage: "en"}, now)
 	if err != nil {
 		t.Fatalf("NewTailoredResume: %v", err)
 	}
@@ -58,7 +58,7 @@ func TestNewTailoredResume_RejectsFabrication(t *testing.T) {
 	content := tailored(t)
 	content.Skills = append(content.Skills, "Rust") // not in the base
 
-	_, err := NewTailoredResume(posting, version, desc, Result{Content: content}, time.Now())
+	_, err := NewTailoredResume(posting, version, desc, nil, Result{Content: content}, time.Now())
 	if !errors.Is(err, ErrFabrication) || !errors.Is(err, ErrSkillNotInResume) {
 		t.Fatalf("err = %v, want ErrFabrication / ErrSkillNotInResume", err)
 	}
@@ -83,7 +83,7 @@ func TestNewTailoredResume_TranslationFollowsLanguages(t *testing.T) {
 			content := tailored(t)
 			content.Experiences[0].Role = "Backend Developer" // base: "Desenvolvedora Backend"
 
-			_, err := NewTailoredResume(posting, version, desc,
+			_, err := NewTailoredResume(posting, version, desc, nil,
 				Result{Content: content, JobLanguage: tt.jobLang, ResumeLanguage: tt.resumeLang}, time.Now())
 			if got := errors.Is(err, ErrFabrication); got != tt.wantFabricationErrors {
 				t.Errorf("fabrication = %v (err %v), want %v", got, err, tt.wantFabricationErrors)

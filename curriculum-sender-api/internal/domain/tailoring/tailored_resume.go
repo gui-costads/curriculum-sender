@@ -50,15 +50,16 @@ type TailoredResume struct {
 	postingID      job.ID
 	resumeVersion  int
 	jobDescription job.Description
+	guidance       []Guidance // the Owner's answers used, if any
 	content        Content
 	createdAt      time.Time
 	usage          usage.Usage // zero: not recorded (saved before it existed)
 }
 
 // NewTailoredResume checks the result against the ResumeVersion it came from
-// and keeps a snapshot of the JobDescription that was used.
-func NewTailoredResume(posting job.Posting, version resume.Version, desc job.Description, r Result, now time.Time) (TailoredResume, error) {
-	if err := DetectFabrication(version.Content(), desc.String(), r.Content, r.Translation()); err != nil {
+// and keeps a snapshot of the JobDescription and the Guidance that were used.
+func NewTailoredResume(posting job.Posting, version resume.Version, desc job.Description, guidance []Guidance, r Result, now time.Time) (TailoredResume, error) {
+	if err := DetectFabrication(version.Content(), untrustedText(desc, guidance), r.Content, r.Translation()); err != nil {
 		return TailoredResume{}, err
 	}
 	return TailoredResume{
@@ -66,6 +67,7 @@ func NewTailoredResume(posting job.Posting, version resume.Version, desc job.Des
 		postingID:      posting.ID(),
 		resumeVersion:  version.Number(),
 		jobDescription: desc,
+		guidance:       guidance,
 		content:        r.Content,
 		createdAt:      now,
 		usage:          r.Usage,
@@ -102,11 +104,19 @@ func (t TailoredResume) PostingID() job.ID               { return t.postingID }
 func (t TailoredResume) ResumeVersion() int              { return t.resumeVersion }
 func (t TailoredResume) JobDescription() job.Description { return t.jobDescription }
 func (t TailoredResume) Content() Content                { return t.content }
+func (t TailoredResume) Guidance() []Guidance            { return t.guidance }
 func (t TailoredResume) CreatedAt() time.Time            { return t.createdAt }
 
 // Usage returns what generating it consumed; ok is false when it was saved
 // before usage was recorded.
 func (t TailoredResume) Usage() (u usage.Usage, ok bool) { return t.usage, t.usage != usage.Usage{} }
+
+// WithGuidance returns a copy with the stored guidance, for repositories
+// restoring a record (like WithUsage).
+func (t TailoredResume) WithGuidance(g []Guidance) TailoredResume {
+	t.guidance = g
+	return t
+}
 
 // WithUsage returns a copy with the stored usage, for repositories
 // restoring a record. The receiver is a copy (value receiver), so the

@@ -89,6 +89,7 @@ type ExplainRequest struct {
 	Job      job.Description
 	JobTitle string
 	Company  string
+	Guidance []Guidance // what the Owner asked for before it was generated
 	// Letter is the latest cover letter, nil when there is none.
 	Letter   []Paragraph
 	Messages []ChatMessage

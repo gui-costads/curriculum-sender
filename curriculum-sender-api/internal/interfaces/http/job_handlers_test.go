@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -118,7 +119,7 @@ func TestPostJob_CreatesTailoredResume(t *testing.T) {
 	if loc := rec.Header().Get("Location"); loc != "/api/jobs/"+string(p.ID()) {
 		t.Errorf("Location = %q", loc)
 	}
-	if tailorer.input != (application.TailorInput{URL: "https://jobs.example.com/42", Description: "pasted text"}) {
+	if !reflect.DeepEqual(tailorer.input, application.TailorInput{URL: "https://jobs.example.com/42", Description: "pasted text"}) {
 		t.Errorf("use case got %+v", tailorer.input)
 	}
 
@@ -149,7 +150,7 @@ func TestPostJob_BadRequestBody(t *testing.T) {
 			if rec.Code != http.StatusBadRequest {
 				t.Errorf("status = %d, want 400; body %s", rec.Code, rec.Body)
 			}
-			if tailorer.input != (application.TailorInput{}) {
+			if !reflect.DeepEqual(tailorer.input, application.TailorInput{}) {
 				t.Errorf("use case was called with a bad body")
 			}
 		})

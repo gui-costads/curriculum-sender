@@ -173,3 +173,27 @@ func TestJobRepository_FindByIDAndList(t *testing.T) {
 		t.Errorf("List = %v, want [second, first] (most recent first)", list)
 	}
 }
+
+// The Owner's answers are part of what generated it; without any, none.
+func TestTailoredResumeRepository_Guidance(t *testing.T) {
+	db := newTestDB(t)
+	repo := NewTailoredResumeRepository(db)
+	ctx := context.Background()
+	p, v := savedParents(t, db)
+	g := []tailoring.Guidance{{Question: "O que destacar?", Answer: "A API de \"cobrança\"."}}
+	without := sampleTailored(t, "6f1c3e1a-0000-4000-8000-000000000021", p, v, savedAt)
+	with := sampleTailored(t, "6f1c3e1a-0000-4000-8000-000000000022", p, v, savedAt.Add(time.Hour)).WithGuidance(g)
+	for _, tr := range []tailoring.TailoredResume{without, with} {
+		if err := repo.Save(ctx, tr); err != nil {
+			t.Fatalf("Save: %v", err)
+		}
+	}
+
+	got, err := repo.ListByPosting(ctx, p.ID())
+	if err != nil || len(got) != 2 {
+		t.Fatalf("ListByPosting = %v, %v", got, err)
+	}
+	if !reflect.DeepEqual(got[0].Guidance(), g) || len(got[1].Guidance()) != 0 {
+		t.Errorf("guidance = %+v and %+v", got[0].Guidance(), got[1].Guidance())
+	}
+}

@@ -13,15 +13,16 @@ import (
 // Services are the use cases behind the routes. A struct with named fields
 // reads better at the call site than a long list of positional arguments.
 type Services struct {
-	Resumes  *application.ResumeService
-	Importer ResumeImporter
-	Tailor   JobTailorer
-	Jobs     JobReader
-	LLM      LLMChecker
-	Ignored  IgnoredTermsStore
-	Usage    UsageReader
-	Letters  CoverLetterWriter
-	Chat     ChatAnswerer
+	Resumes   *application.ResumeService
+	Importer  ResumeImporter
+	Tailor    JobTailorer
+	Jobs      JobReader
+	LLM       LLMChecker
+	Ignored   IgnoredTermsStore
+	Usage     UsageReader
+	Letters   CoverLetterWriter
+	Chat      ChatAnswerer
+	Questions QuestionAsker
 }
 
 // NewRouter builds the API's routes. Since Go 1.22, http.ServeMux understands
@@ -40,6 +41,7 @@ func NewRouter(s Services, cfg Config) http.Handler {
 	jh := jobHandlers{tailor: s.Tailor, reader: s.Jobs}
 	mux.HandleFunc("POST /api/jobs", jh.post)
 	mux.HandleFunc("GET /api/jobs", jh.list)
+	mux.HandleFunc("POST /api/jobs/questions", questionHandlers{asker: s.Questions}.post)
 	mux.HandleFunc("GET /api/jobs/{id}", jh.get)
 	mux.HandleFunc("POST /api/jobs/{id}/tailored-resumes/{tailoredId}/cover-letters", letterHandlers{writer: s.Letters}.post)
 	mux.HandleFunc("POST /api/jobs/{id}/tailored-resumes/{tailoredId}/chat", chatHandlers{chat: s.Chat}.post)

@@ -19,15 +19,16 @@ type monthlyUsageResponse struct {
 }
 
 type monthResponse struct {
-	Month        string `json:"month"` // YYYY-MM, UTC
-	Generations  int    `json:"generations"`
-	Imports      int    `json:"imports"`
-	CoverLetters int    `json:"coverLetters"`
-	ChatAnswers  int    `json:"chatAnswers"`
-	InputTokens  int64  `json:"inputTokens"`
-	OutputTokens int64  `json:"outputTokens"`
-	CostMicroUSD int64  `json:"costMicroUsd"` // sum of the known costs
-	UnknownCost  int    `json:"unknownCost"`  // entries left out of costMicroUsd
+	Month          string `json:"month"` // YYYY-MM, UTC
+	Generations    int    `json:"generations"`
+	Imports        int    `json:"imports"`
+	CoverLetters   int    `json:"coverLetters"`
+	ChatAnswers    int    `json:"chatAnswers"`
+	QuestionRounds int    `json:"questionRounds"`
+	InputTokens    int64  `json:"inputTokens"`
+	OutputTokens   int64  `json:"outputTokens"`
+	CostMicroUSD   int64  `json:"costMicroUsd"` // sum of the known costs
+	UnknownCost    int    `json:"unknownCost"`  // entries left out of costMicroUsd
 }
 
 func (h usageHandlers) monthly(w http.ResponseWriter, r *http.Request) {

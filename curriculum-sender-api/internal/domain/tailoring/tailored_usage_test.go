@@ -11,7 +11,7 @@ func TestTailoredResume_KeepsUsage(t *testing.T) {
 	posting, version, desc := fixtures(t)
 	u := usage.Usage{Model: "claude-haiku-5-5", InputTokens: 9000, OutputTokens: 3000, CostMicroUSD: 2400, CostKnown: true}
 
-	tr, err := NewTailoredResume(posting, version, desc, Result{Content: tailored(t), Usage: u}, time.Now())
+	tr, err := NewTailoredResume(posting, version, desc, nil, Result{Content: tailored(t), Usage: u}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

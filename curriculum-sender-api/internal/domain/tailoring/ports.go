@@ -17,6 +17,8 @@ var ErrTailorFailed = errors.New("could not generate the tailored resume")
 type Request struct {
 	Resume resume.Resume
 	Job    job.Description
+	// Guidance is what the Owner answered before tailoring; often none.
+	Guidance []Guidance
 	// Violations is nil on the first attempt. On the new attempt it is the
 	// DetectFabrication error, whose message lists each violation with its
 	// field path — feedback for the LLM.

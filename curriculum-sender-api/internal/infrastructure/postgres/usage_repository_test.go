@@ -99,3 +99,19 @@ func TestUsageRepository_CountsChatAnswers(t *testing.T) {
 		t.Errorf("total = %+v, want %+v", got[0], want)
 	}
 }
+
+// The questions asked before generating are not saved, but they cost money.
+func TestUsageRepository_CountsQuestionRounds(t *testing.T) {
+	repo := NewUsageRepository(newTestDB(t))
+	ctx := context.Background()
+	u := usage.Usage{Model: "claude-haiku-5-5", InputTokens: 2000, OutputTokens: 300, CostMicroUSD: 350, CostKnown: true}
+	if err := repo.SaveQuestions(ctx, u, time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("SaveQuestions: %v", err)
+	}
+
+	got, err := repo.MonthlyTotals(ctx)
+	want := usage.MonthlyTotal{Month: "2026-12", QuestionRounds: 1, InputTokens: 2000, OutputTokens: 300, CostMicroUSD: 350}
+	if err != nil || len(got) != 1 || got[0] != want {
+		t.Errorf("MonthlyTotals = %+v, %v; want %+v", got, err, want)
+	}
+}

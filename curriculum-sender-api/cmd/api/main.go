@@ -77,8 +77,9 @@ func run() error {
 	claude := llm.New(model)
 	// A missing key would otherwise show up only on the first job sent.
 	go checkClaude(ctx, claude, model)
+	jobFetcher := fetcher.New()
 	tailoringSvc := application.NewTailoringService(
-		resumeRepo, jobRepo, fetcher.New(),
+		resumeRepo, jobRepo, jobFetcher,
 		claude, tailoredRepo, time.Now,
 	)
 	usageRepo := postgres.NewUsageRepository(db)
@@ -86,11 +87,12 @@ func run() error {
 	jobs := application.NewJobService(jobRepo, tailoredRepo, resumeRepo, postgres.NewIgnoredTermsRepository(db), letterRepo)
 	letters := application.NewCoverLetterService(jobRepo, tailoredRepo, resumeRepo, claude, letterRepo, time.Now)
 	chat := application.NewChatService(jobRepo, tailoredRepo, resumeRepo, letterRepo, claude, usageRepo, time.Now)
+	questions := application.NewQuestionService(resumeRepo, jobFetcher, claude, usageRepo, time.Now)
 	// docx.Text is a plain function: it is the dependency itself.
 	importer := application.NewImportService(claude, docx.Text, usageRepo, time.Now)
 
 	srv := newServer(addr, api.NewRouter(
-		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude, Ignored: jobs, Usage: application.NewUsageService(usageRepo), Letters: letters, Chat: chat},
+		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude, Ignored: jobs, Usage: application.NewUsageService(usageRepo), Letters: letters, Chat: chat, Questions: questions},
 		// The front built into the binary (npm run build:api), same origin.
 		api.Config{AllowedHosts: allowedHosts, Front: web.New(web.Built())},
 	))

@@ -36,6 +36,11 @@ type jobHandlers struct {
 type postJobRequest struct {
 	URL         string `json:"url"`
 	Description string `json:"description"`
+	// Guidance: the Owner's answers to POST /api/jobs/questions, optional.
+	Guidance []struct {
+		Question string `json:"question"`
+		Answer   string `json:"answer"`
+	} `json:"guidance"`
 }
 
 type postingResponse struct {
@@ -98,11 +103,15 @@ func (h jobHandlers) post(w http.ResponseWriter, r *http.Request) {
 	}
 	var req postJobRequest
 	if err := decodeStrict(body, &req); err != nil {
-		writeError(w, http.StatusBadRequest, `request body must be {"url": "...", "description": "optional pasted job text"}`, []string{err.Error()})
+		writeError(w, http.StatusBadRequest, `request body must be {"url": "...", "description": "optional pasted job text", "guidance": [{"question": "...", "answer": "..."}]}`, []string{err.Error()})
 		return
 	}
 
-	out, err := h.tailor.TailorResumeForJob(r.Context(), application.TailorInput{URL: req.URL, Description: req.Description})
+	in := application.TailorInput{URL: req.URL, Description: req.Description}
+	for _, g := range req.Guidance {
+		in.Guidance = append(in.Guidance, tailoring.Guidance(g))
+	}
+	out, err := h.tailor.TailorResumeForJob(r.Context(), in)
 	if err != nil {
 		writeDomainError(w, err)
 		return

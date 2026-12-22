@@ -43,6 +43,7 @@ func NewTailoringService(
 type TailorInput struct {
 	URL         string
 	Description string
+	Guidance    []tailoring.Guidance // the Owner's answers, if asked
 }
 
 // TailorOutput is the JobPosting (new or reused) and the new TailoredResume.
@@ -55,11 +56,14 @@ type TailorOutput struct {
 // for it and saves the result. Nothing is saved unless a TailoredResume
 // without Fabrication was produced.
 func (s *TailoringService) TailorResumeForJob(ctx context.Context, in TailorInput) (TailorOutput, error) {
+	if err := tailoring.ValidateGuidance(in.Guidance); err != nil {
+		return TailorOutput{}, err
+	}
 	u, err := job.ParseURL(in.URL)
 	if err != nil {
 		return TailorOutput{}, err
 	}
-	desc, err := s.description(ctx, u, in.Description)
+	desc, err := describeJob(ctx, s.fetcher, u, in.Description)
 	if err != nil {
 		return TailorOutput{}, err
 	}
@@ -74,7 +78,7 @@ func (s *TailoringService) TailorResumeForJob(ctx context.Context, in TailorInpu
 	}
 
 	now := s.now().UTC().Truncate(time.Microsecond) // the precision Postgres stores
-	req := tailoring.Request{Resume: version.Content(), Job: desc}
+	req := tailoring.Request{Resume: version.Content(), Job: desc, Guidance: in.Guidance}
 	var spent usage.Usage // every attempt is paid for, the rejected one too
 	for attempt := 1; ; attempt++ {
 		result, err := s.tailor.Tailor(ctx, req)
@@ -91,7 +95,7 @@ func (s *TailoringService) TailorResumeForJob(ctx context.Context, in TailorInpu
 			posting = job.NewPosting(u, result.JobTitle, result.Company, now)
 		}
 
-		tr, err := tailoring.NewTailoredResume(posting, version, desc, result, now)
+		tr, err := tailoring.NewTailoredResume(posting, version, desc, in.Guidance, result, now)
 		if errors.Is(err, tailoring.ErrFabrication) && attempt < maxAttempts {
 			req.Violations = err // tell the LLM exactly what to fix
 			continue
@@ -114,11 +118,11 @@ func (s *TailoringService) TailorResumeForJob(ctx context.Context, in TailorInpu
 	}
 }
 
-// description prefers the text pasted by the Owner; without it, the link is
+// describeJob prefers the text pasted by the Owner; without it, the link is
 // read. A blank paste counts as no paste.
-func (s *TailoringService) description(ctx context.Context, u job.URL, pasted string) (job.Description, error) {
+func describeJob(ctx context.Context, fetcher job.Fetcher, u job.URL, pasted string) (job.Description, error) {
 	if strings.TrimSpace(pasted) != "" {
 		return job.NewDescription(pasted)
 	}
-	return s.fetcher.Fetch(ctx, u)
+	return fetcher.Fetch(ctx, u)
 }

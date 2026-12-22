@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -28,13 +29,17 @@ func (r *TailoredResumeRepository) Save(ctx context.Context, t tailoring.Tailore
 	if err != nil {
 		return fmt.Errorf("encoding tailored resume %s: %w", t.ID(), err)
 	}
+	guidance, err := encodeGuidance(t.Guidance())
+	if err != nil {
+		return fmt.Errorf("encoding the guidance of %s: %w", t.ID(), err)
+	}
 	model, input, output, costMicroUSD := usageColumns(t.Usage())
 	_, err = r.db.Exec(ctx,
 		`INSERT INTO tailored_resumes (id, job_posting_id, resume_version, job_description, content, created_at,
-		                               usage_model, input_tokens, output_tokens, cost_micro_usd)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		                               usage_model, input_tokens, output_tokens, cost_micro_usd, guidance)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
 		string(t.ID()), string(t.PostingID()), t.ResumeVersion(), t.JobDescription().String(), content, t.CreatedAt(),
-		model, input, output, costMicroUSD,
+		model, input, output, costMicroUSD, guidance,
 	)
 	if err != nil {
 		return fmt.Errorf("saving tailored resume %s: %w", t.ID(), err)
@@ -45,7 +50,7 @@ func (r *TailoredResumeRepository) Save(ctx context.Context, t tailoring.Tailore
 func (r *TailoredResumeRepository) ListByPosting(ctx context.Context, postingID job.ID) ([]tailoring.TailoredResume, error) {
 	rows, err := r.db.Query(ctx,
 		`SELECT id::text, job_posting_id::text, resume_version, job_description, content, created_at,
-		        usage_model, input_tokens, output_tokens, cost_micro_usd
+		        usage_model, input_tokens, output_tokens, cost_micro_usd, guidance
 		   FROM tailored_resumes WHERE job_posting_id = $1
 		  ORDER BY created_at DESC, id`,
 		string(postingID),
@@ -57,29 +62,59 @@ func (r *TailoredResumeRepository) ListByPosting(ctx context.Context, postingID 
 		var (
 			id, posting, description string
 			version                  int
-			content                  []byte // jsonb arrives as raw JSON bytes
+			content, guidance        []byte // jsonb arrives as raw JSON bytes
 			createdAt                time.Time
 			model                    *string // NULL arrives as nil
 			input, output, cost      *int64
 		)
 		if err := row.Scan(&id, &posting, &version, &description, &content, &createdAt,
-			&model, &input, &output, &cost); err != nil {
+			&model, &input, &output, &cost, &guidance); err != nil {
 			return tailoring.TailoredResume{}, err
 		}
 		c, err := resumejson.UnmarshalTailored(content)
 		if err != nil {
 			return tailoring.TailoredResume{}, fmt.Errorf("decoding tailored resume %s: %w", id, err)
 		}
+		g, err := decodeGuidance(guidance)
+		if err != nil {
+			return tailoring.TailoredResume{}, fmt.Errorf("decoding the guidance of %s: %w", id, err)
+		}
 		tr, err := tailoring.RestoreTailoredResume(id, posting, version, description, c, createdAt.UTC())
 		if err != nil {
 			return tr, err
 		}
-		return tr.WithUsage(usageFromColumns(model, input, output, cost)), nil
+		return tr.WithGuidance(g).WithUsage(usageFromColumns(model, input, output, cost)), nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listing tailored resumes: %w", err)
 	}
 	return list, nil
+}
+
+// guidanceRow is how one answer is stored: the domain type has no json tags.
+type guidanceRow struct {
+	Question string `json:"question"`
+	Answer   string `json:"answer"`
+}
+
+func encodeGuidance(gs []tailoring.Guidance) ([]byte, error) {
+	rows := make([]guidanceRow, len(gs)) // [] and never null
+	for i, g := range gs {
+		rows[i] = guidanceRow(g)
+	}
+	return json.Marshal(rows)
+}
+
+func decodeGuidance(data []byte) ([]tailoring.Guidance, error) {
+	var rows []guidanceRow
+	if err := json.Unmarshal(data, &rows); err != nil {
+		return nil, err
+	}
+	var gs []tailoring.Guidance
+	for _, r := range rows {
+		gs = append(gs, tailoring.Guidance(r))
+	}
+	return gs, nil
 }
 
 // Compile-time check that the type satisfies the port.

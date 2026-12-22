@@ -61,7 +61,7 @@ func (s *ChatService) Ask(ctx context.Context, rawPostingID, rawTailoredID strin
 	}
 	req := tailoring.ExplainRequest{
 		Resume: version.Content(), Tailored: tr.Content(), Job: tr.JobDescription(),
-		JobTitle: posting.Title(), Company: posting.Company(), Messages: msgs,
+		JobTitle: posting.Title(), Company: posting.Company(), Guidance: tr.Guidance(), Messages: msgs,
 	}
 	if letter, ok := letters[tr.ID()]; ok {
 		req.Letter = letter.Paragraphs()

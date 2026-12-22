@@ -28,6 +28,7 @@ const december: MonthlyUsage = {
   generations: 2,
   imports: 1,
   coverLetters: 0,
+  chatAnswers: 0,
   inputTokens: 13000,
   outputTokens: 4500,
   costMicroUsd: 3550,

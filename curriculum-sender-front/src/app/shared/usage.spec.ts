@@ -1,5 +1,5 @@
 import { MonthlyUsage } from '../api/api.models';
-import { describeMonth, describeUsage, formatCost } from './usage';
+import { describeChat, describeMonth, describeUsage, formatCost } from './usage';
 
 describe('formatCost', () => {
   it.each([
@@ -47,6 +47,7 @@ describe('describeMonth', () => {
     generations: 0,
     imports: 0,
     coverLetters: 0,
+    chatAnswers: 0,
     inputTokens: 0,
     outputTokens: 0,
     costMicroUsd: 0,
@@ -54,6 +55,12 @@ describe('describeMonth', () => {
     ...m,
   });
   const text = (m: Partial<MonthlyUsage>) => describeMonth(month(m)).replace(/\s/g, ' ');
+
+  it('counts chat answers too', () => {
+    expect(text({ imports: 1, chatAnswers: 3, costMicroUsd: 3000 })).toBe(
+      'Dezembro de 2026: US$ 0,003 em 1 importação e 3 respostas do chat',
+    );
+  });
 
   it('counts cover letters too', () => {
     expect(text({ generations: 1, coverLetters: 2, costMicroUsd: 3000 })).toBe(
@@ -96,5 +103,30 @@ describe('describeMonth', () => {
     expect(text({ generations: 2, costMicroUsd: 2400, unknownCost: 1 })).toBe(
       'Dezembro de 2026: US$ 0,0024 em 2 gerações (1 sem custo conhecido)',
     );
+  });
+});
+
+describe('describeChat', () => {
+  const answer = (costMicroUsd: number | null) => ({
+    model: 'claude-haiku-5-5',
+    inputTokens: 4000,
+    outputTokens: 200,
+    costMicroUsd,
+  });
+
+  it('sums what the conversation cost', () => {
+    expect(describeChat([answer(500), answer(700)]).replace(/\s/g, ' ')).toBe(
+      'Esta conversa: US$ 0,0012 em 2 respostas',
+    );
+  });
+
+  it('says when part of it has no known cost', () => {
+    expect(describeChat([answer(500), answer(null)]).replace(/\s/g, ' ')).toBe(
+      'Esta conversa: US$ 0,0005 em 2 respostas (1 sem custo conhecido)',
+    );
+  });
+
+  it('is empty before the first answer', () => {
+    expect(describeChat([])).toBe('');
   });
 });

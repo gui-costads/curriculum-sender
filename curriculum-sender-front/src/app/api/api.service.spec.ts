@@ -37,6 +37,7 @@ describe('ApiService', () => {
       generations: 2,
       imports: 1,
       coverLetters: 0,
+      chatAnswers: 0,
       inputTokens: 13000,
       outputTokens: 4500,
       costMicroUsd: 3550,
@@ -134,6 +135,36 @@ describe('ApiService.writeCoverLetter', () => {
     );
 
     expect((await result).id).toBe('c1');
+  });
+});
+
+describe('ApiService.askChat', () => {
+  let api: ApiService;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    api = TestBed.inject(ApiService);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  // The API keeps no chat: every question carries the whole conversation.
+  it('posts the whole conversation, ids encoded', async () => {
+    const messages = [{ role: 'user' as const, text: 'Por que?' }];
+    const result = firstValueFrom(api.askChat('a/1', 't 2', messages));
+
+    const req = http.expectOne({
+      method: 'POST',
+      url: '/api/jobs/a%2F1/tailored-resumes/t%202/chat',
+    });
+    expect(req.request.body).toEqual({ messages });
+    req.flush({ answer: 'Porque a vaga pede Java.' });
+
+    expect((await result).answer).toBe('Porque a vaga pede Java.');
   });
 });
 

@@ -1,0 +1,59 @@
+.chat {
+  margin-block: var(--space-5);
+}
+
+.chat header {
+  align-items: baseline;
+}
+
+.chat h3 {
+  margin: 0;
+  margin-inline-end: auto;
+}
+
+/* A transcript, not chat bubbles: each turn under a small mono label, the
+   Owner's questions marked by a fine rule in the margin. */
+.messages {
+  list-style: none;
+  padding: 0;
+  margin-block: var(--space-3);
+  max-inline-size: 70ch;
+}
+
+.message {
+  padding-block: var(--space-2);
+  padding-inline-start: var(--space-3);
+  border-inline-start: 1px solid var(--rule);
+}
+
+.message.mine {
+  border-inline-start-color: var(--mark);
+}
+
+.message p {
+  margin: 0;
+  white-space: pre-line;
+}
+
+/* One ready question per line, so each reads as its own button. */
+.suggestions {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin-block: var(--space-3);
+}
+
+.chat form {
+  display: grid;
+  gap: var(--space-2);
+  max-inline-size: 70ch;
+}
+
+.chat .field,
+.chat textarea {
+  inline-size: 100%;
+}
+
+.chat form button {
+  justify-self: start;
+}

@@ -1,0 +1,73 @@
+<section class="chat" aria-labelledby="chat-title">
+  <header class="row">
+    <h3 id="chat-title">Perguntas sobre o ajuste</h3>
+    @if (messages().length > 0) {
+      <button
+        type="button"
+        class="reset btn btn-quiet"
+        [disabled]="waiting()"
+        (click)="reset.emit()"
+      >
+        Nova conversa
+      </button>
+    }
+  </header>
+  <p class="hint">
+    Pergunte por que algo mudou. O Claude responde comparando com a versão original, a vaga e a
+    carta; ele só explica, não altera nada. A conversa não é salva e cada resposta tem um custo.
+  </p>
+
+  @if (messages().length > 0) {
+    <ol class="messages">
+      @for (m of messages(); track $index) {
+        <li class="message" [class.mine]="m.role === 'user'">
+          <span class="who meta">{{ m.role === 'user' ? 'Você' : 'Claude' }}</span>
+          <p>{{ m.text }}</p>
+        </li>
+      }
+    </ol>
+  }
+
+  @if (waiting()) {
+    <p class="working">O Claude está lendo o currículo para responder…</p>
+  }
+  @if (problem(); as message) {
+    <div role="alert" class="notice notice-problem">
+      <p>{{ message }}</p>
+      <button type="button" class="retry btn" [disabled]="waiting()" (click)="retry.emit()">
+        Tentar de novo
+      </button>
+    </div>
+  }
+  @if (spent()) {
+    <p class="meta usage">{{ spent() }}</p>
+  }
+
+  @if (full()) {
+    <p role="status" class="notice">
+      A conversa chegou ao limite de mensagens. Comece uma nova conversa para continuar.
+    </p>
+  } @else {
+    @if (messages().length === 0) {
+      <div class="suggestions row">
+        @for (s of suggestions; track s) {
+          <button
+            type="button"
+            class="btn btn-quiet"
+            [disabled]="waiting()"
+            (click)="askSuggestion(s)"
+          >
+            {{ s }}
+          </button>
+        }
+      </div>
+    }
+    <form novalidate (submit)="send($event)">
+      <label class="field">
+        <span>Sua pergunta</span>
+        <textarea rows="3" [formField]="chatForm.question"></textarea>
+      </label>
+      <button type="submit" class="btn btn-primary" [disabled]="waiting()">Perguntar</button>
+    </form>
+  }
+</section>

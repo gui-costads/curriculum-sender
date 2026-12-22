@@ -70,6 +70,16 @@
         }
       </div>
     }
+    <app-chat-panel
+      [messages]="chat()"
+      [waiting]="chatWaiting()"
+      [problem]="chatProblem()"
+      [full]="chatFull()"
+      [spent]="chatSpent()"
+      (ask)="askChat(posting.id, $event)"
+      (retry)="sendChat(posting.id)"
+      (reset)="resetChat()"
+    />
     @if (ignoreError()) {
       <p role="status" class="notice notice-problem">
         Não consegui salvar a lista de termos ignorados. Confira se a API está rodando.

@@ -4,6 +4,8 @@ import { provideRouter } from '@angular/router';
 import { Observable, of, throwError } from 'rxjs';
 import { ApiService } from '../../api/api.service';
 import {
+  ChatAnswer,
+  ChatMessage,
   CoverLetter,
   JobPostingDetail,
   Resume,
@@ -102,6 +104,14 @@ class FakeApi {
     paragraphs: [{ text: 'Olá, equipe da Acme.', sources: [] }],
   });
   letterRequests: [string, string][] = [];
+
+  chatAnswers: Observable<ChatAnswer>[] = [];
+  chatRequests: { ids: [string, string]; messages: ChatMessage[] }[] = [];
+
+  askChat(postingId: string, tailoredId: string, messages: ChatMessage[]) {
+    this.chatRequests.push({ ids: [postingId, tailoredId], messages: [...messages] });
+    return this.chatAnswers.shift() ?? of({ answer: 'Resposta.' });
+  }
 
   writeCoverLetter(postingId: string, tailoredId: string) {
     this.letterRequests.push([postingId, tailoredId]);
@@ -241,6 +251,70 @@ describe('JobDetail', () => {
     const problem = page.querySelector('.letter-problem')?.textContent ?? '';
     expect(problem).toContain(message);
     expect(problem).toContain(detailText);
+  });
+
+  async function ask(fixture: { whenStable(): Promise<unknown> }, page: HTMLElement, text: string) {
+    const field = page.querySelector<HTMLTextAreaElement>('app-chat-panel textarea')!;
+    field.value = text;
+    field.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    page.querySelector<HTMLButtonElement>('app-chat-panel button[type="submit"]')!.click();
+    await fixture.whenStable();
+  }
+
+  it('asks about the shown tailored resume, sending the whole conversation each time', async () => {
+    const api = new FakeApi();
+    api.chatAnswers = [
+      of({ answer: 'Foi reescrito do original 0.' }),
+      of({ answer: 'Nada foi omitido.' }),
+    ];
+    const { fixture, page } = await render(api);
+
+    await ask(fixture, page, 'Por que mudou?');
+    await ask(fixture, page, 'Algo foi omitido?');
+
+    expect(api.chatRequests.map((r) => r.ids)).toEqual([
+      ['a1', 't2'],
+      ['a1', 't2'],
+    ]);
+    expect(api.chatRequests[1].messages).toEqual([
+      { role: 'user', text: 'Por que mudou?' },
+      { role: 'assistant', text: 'Foi reescrito do original 0.' },
+      { role: 'user', text: 'Algo foi omitido?' },
+    ]);
+    expect(page.querySelector('app-chat-panel')?.textContent).toContain('Nada foi omitido.');
+  });
+
+  it('when an answer fails, explains it and tries the same question again', async () => {
+    const api = new FakeApi();
+    api.chatAnswers = [
+      throwError(
+        () => new HttpErrorResponse({ status: 502, error: { code: 'chat_failed', error: 'x' } }),
+      ),
+      of({ answer: 'Agora sim.' }),
+    ];
+    const { fixture, page } = await render(api);
+
+    await ask(fixture, page, 'Por que mudou?');
+    expect(page.querySelector('app-chat-panel [role="alert"]')?.textContent).toContain(
+      'Claude não conseguiu responder',
+    );
+    page.querySelector<HTMLButtonElement>('app-chat-panel button.retry')!.click();
+    await fixture.whenStable();
+
+    expect(api.chatRequests[1].messages).toEqual([{ role: 'user', text: 'Por que mudou?' }]);
+    expect(page.querySelector('app-chat-panel')?.textContent).toContain('Agora sim.');
+  });
+
+  it('starts a new conversation for another tailored resume', async () => {
+    const api = new FakeApi();
+    const { fixture, page } = await render(api);
+    await ask(fixture, page, 'Por que mudou?');
+
+    [...page.querySelectorAll<HTMLButtonElement>('.generations button')][1].click();
+    await fixture.whenStable();
+
+    expect(page.querySelectorAll('app-chat-panel .message')).toHaveLength(0);
   });
 
   it('shows what generating the tailored resume cost', async () => {

@@ -52,12 +52,25 @@ export function describeMonth(m: MonthlyUsage): string {
     m.generations > 0 ? counted(m.generations, 'geração', 'gerações') : '',
     m.imports > 0 ? counted(m.imports, 'importação', 'importações') : '',
     m.coverLetters > 0 ? counted(m.coverLetters, 'carta', 'cartas') : '',
+    m.chatAnswers > 0 ? counted(m.chatAnswers, 'resposta do chat', 'respostas do chat') : '',
   ].filter(Boolean);
   const list = what.length > 1 ? `${what.slice(0, -1).join(', ')} e ${what.at(-1)}` : what[0];
   const title = `${name[0].toUpperCase()}${name.slice(1)}`;
-  if (m.unknownCost === m.generations + m.imports + m.coverLetters) {
+  if (m.unknownCost === m.generations + m.imports + m.coverLetters + m.chatAnswers) {
     return `${title}: custo desconhecido em ${list}`; // not US$ 0,00
   }
   const unknown = m.unknownCost > 0 ? ` (${count.format(m.unknownCost)} sem custo conhecido)` : '';
   return `${title}: ${formatCost(m.costMicroUsd)} em ${list}${unknown}`;
+}
+
+/** What a chat conversation cost so far: "Esta conversa: US$ 0,0012 em 2 respostas". */
+export function describeChat(answers: readonly LlmUsage[]): string {
+  if (answers.length === 0) {
+    return '';
+  }
+  const known = answers.filter((u) => u.costMicroUsd !== null);
+  const total = known.reduce((sum, u) => sum + (u.costMicroUsd ?? 0), 0);
+  const unknown = answers.length - known.length;
+  const left = unknown > 0 ? ` (${count.format(unknown)} sem custo conhecido)` : '';
+  return `Esta conversa: ${formatCost(total)} em ${counted(answers.length, 'resposta', 'respostas')}${left}`;
 }

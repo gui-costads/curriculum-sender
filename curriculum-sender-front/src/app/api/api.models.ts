@@ -109,6 +109,20 @@ export interface LetterParagraph {
   sources: { experience: number; highlight: number }[];
 }
 
+/**
+ * One message of the chat about a tailored resume. The chat only explains;
+ * it is not saved, so the page sends the whole conversation each time.
+ */
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export interface ChatAnswer {
+  answer: string;
+  usage?: LlmUsage;
+}
+
 /** What a call to Claude consumed: a generation (summed over its attempts) or an import. */
 export interface LlmUsage {
   model: string;
@@ -176,6 +190,7 @@ export interface MonthlyUsage {
   generations: number;
   imports: number;
   coverLetters: number;
+  chatAnswers: number;
   inputTokens: number;
   outputTokens: number;
   /** Sum of the known costs, in millionths of a dollar. */
@@ -192,6 +207,7 @@ export type ApiErrorCode =
   | 'resume_not_found'
   | 'tailor_failed'
   | 'letter_failed'
+  | 'chat_failed'
   | LlmErrorCode;
 
 /** Every API error has this body. */

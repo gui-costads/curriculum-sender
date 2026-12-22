@@ -11,6 +11,16 @@ import { TailoredView } from '../tailored-view/tailored-view';
 import { CoveragePanel } from '../coverage-panel/coverage-panel';
 import { describeUsage } from '../../shared/usage';
 import { CoverLetterPanel } from '../cover-letter-panel/cover-letter-panel';
+import { ChatPanel } from '../chat-panel/chat-panel';
+import { ChatMessage, LlmUsage } from '../../api/api.models';
+import { describeChat } from '../../shared/usage';
+
+/** Same limit as the API (tailoring.MaxChatMessages). */
+const MAX_CHAT_MESSAGES = 20;
+
+const chatMessages: Record<string, string> = {
+  chat_failed: 'O Claude não conseguiu responder (resposta recusada ou incompleta). Tente de novo.',
+};
 import { apiError } from '../../api/api.service';
 import { llmErrorMessage } from '../../api/llm-errors';
 
@@ -31,6 +41,7 @@ const letterMessages: Record<string, string> = {
 @Component({
   selector: 'app-job-detail',
   imports: [
+    ChatPanel,
     CoverLetterPanel,
     CoveragePanel,
     RouterLink,
@@ -101,6 +112,75 @@ export class JobDetail {
       },
       error: () => this.ignoreError.set(true),
     });
+  }
+
+  // The chat belongs to the shown tailored resume: another one (or another
+  // job) starts a new conversation. Keyed by the id, not the object, so
+  // reloading the detail (after a letter) keeps the conversation.
+  private readonly currentId = computed(() => this.current()?.id);
+  protected readonly chat = linkedSignal<ChatMessage[]>(() => {
+    this.currentId();
+    return [];
+  });
+  private readonly chatUsages = linkedSignal<LlmUsage[]>(() => {
+    this.currentId();
+    return [];
+  });
+  protected readonly chatProblem = linkedSignal<string | undefined>(() => {
+    this.currentId();
+    return undefined;
+  });
+  protected readonly chatWaiting = signal(false);
+  protected readonly chatFull = computed(() => this.chat().length >= MAX_CHAT_MESSAGES);
+  protected readonly chatSpent = computed(() => describeChat(this.chatUsages()));
+
+  // A question after a failed one replaces it: messages must alternate.
+  protected askChat(postingId: string, question: string) {
+    const msgs = this.chat();
+    const kept = msgs.at(-1)?.role === 'user' ? msgs.slice(0, -1) : msgs;
+    this.chat.set([...kept, { role: 'user', text: question }]);
+    this.sendChat(postingId);
+  }
+
+  protected sendChat(postingId: string) {
+    const tailoredId = this.currentId();
+    if (!tailoredId || this.chatWaiting()) {
+      return;
+    }
+    this.chatWaiting.set(true);
+    this.chatProblem.set(undefined);
+    this.api.askChat(postingId, tailoredId, this.chat()).subscribe({
+      next: (answer) => {
+        this.chatWaiting.set(false);
+        if (this.currentId() !== tailoredId) {
+          return; // the Owner moved to another tailored resume meanwhile
+        }
+        this.chat.update((msgs) => [...msgs, { role: 'assistant', text: answer.answer }]);
+        if (answer.usage) {
+          this.chatUsages.update((list) => [...list, answer.usage!]);
+        }
+      },
+      error: (err: unknown) => {
+        this.chatWaiting.set(false);
+        if (this.currentId() !== tailoredId) {
+          return;
+        }
+        const body = apiError(err);
+        this.chatProblem.set(
+          (body.code && chatMessages[body.code]) ??
+            llmErrorMessage(body.code) ??
+            (err instanceof HttpErrorResponse && err.status === 422
+              ? 'A conversa ficou longa demais. Comece uma nova conversa.'
+              : 'Não consegui perguntar. Confira se a API está rodando.'),
+        );
+      },
+    });
+  }
+
+  protected resetChat() {
+    this.chat.set([]);
+    this.chatUsages.set([]);
+    this.chatProblem.set(undefined);
   }
 
   protected readonly writingLetter = signal(false);

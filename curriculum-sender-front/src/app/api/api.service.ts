@@ -2,6 +2,8 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
+  ChatAnswer,
+  ChatMessage,
   CoverLetter,
   ApiError,
   CreateJobRequest,
@@ -100,6 +102,12 @@ export class ApiService {
     return this.http
       .post<{ coverLetter: CoverLetter }>(path, {})
       .pipe(map((body) => body.coverLetter));
+  }
+
+  /** Asks about one tailored resume; the last message is the question. */
+  askChat(postingId: string, tailoredId: string, messages: ChatMessage[]): Observable<ChatAnswer> {
+    const path = `/api/jobs/${encodeURIComponent(postingId)}/tailored-resumes/${encodeURIComponent(tailoredId)}/chat`;
+    return this.http.post<ChatAnswer>(path, { messages });
   }
 
   /** Synchronous on the API side: the answer comes when Claude is done (~1 min). */

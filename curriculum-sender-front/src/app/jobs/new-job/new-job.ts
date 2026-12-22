@@ -20,6 +20,7 @@ const errorMessages: Record<NonNullable<ApiError['code']>, string> = {
   resume_not_found: 'Você ainda não salvou seu currículo base. Salve-o antes de enviar uma vaga.',
   tailor_failed: 'O Claude não conseguiu gerar o currículo. Tente de novo em instantes.',
   // Not sent by POST /api/jobs; listed because the map covers every code.
+  chat_failed: 'O Claude não conseguiu responder. Tente de novo em instantes.',
   letter_failed: 'O Claude não conseguiu escrever a carta. Tente de novo em instantes.',
   ...llmErrorMessages,
 };

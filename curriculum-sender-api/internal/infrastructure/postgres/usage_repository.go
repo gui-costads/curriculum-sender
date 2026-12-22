@@ -21,21 +21,32 @@ func NewUsageRepository(db *pgxpool.Pool) *UsageRepository {
 }
 
 func (r *UsageRepository) SaveImport(ctx context.Context, u usage.Usage, at time.Time) error {
+	return r.save(ctx, "import_usages", u, at)
+}
+
+// SaveChat records what one chat answer cost.
+func (r *UsageRepository) SaveChat(ctx context.Context, u usage.Usage, at time.Time) error {
+	return r.save(ctx, "chat_usages", u, at)
+}
+
+// save inserts into one of the usage-only tables. table is one of our two
+// constants, never input: identifiers cannot be SQL parameters.
+func (r *UsageRepository) save(ctx context.Context, table string, u usage.Usage, at time.Time) error {
 	var cost *int64
 	if u.CostKnown {
 		cost = &u.CostMicroUSD
 	}
 	_, err := r.db.Exec(ctx,
-		`INSERT INTO import_usages (created_at, usage_model, input_tokens, output_tokens, cost_micro_usd)
+		`INSERT INTO `+table+` (created_at, usage_model, input_tokens, output_tokens, cost_micro_usd)
 		 VALUES ($1, $2, $3, $4, $5)`,
 		at.UTC(), u.Model, u.InputTokens, u.OutputTokens, cost)
 	if err != nil {
-		return fmt.Errorf("saving import usage: %w", err)
+		return fmt.Errorf("saving usage in %s: %w", table, err)
 	}
 	return nil
 }
 
-// monthlyTotalsSQL groups generations, imports and cover letters by UTC month, most recent
+// monthlyTotalsSQL groups generations, imports, cover letters and chat answers by UTC month, most recent
 // first. A generation saved before usage was recorded has NULL tokens and
 // cost: it counts as a generation whose cost is unknown.
 const monthlyTotalsSQL = `
@@ -45,11 +56,14 @@ WITH entries AS (
     SELECT created_at, 'import', input_tokens, output_tokens, cost_micro_usd FROM import_usages
     UNION ALL
     SELECT created_at, 'letter', input_tokens, output_tokens, cost_micro_usd FROM cover_letters
+    UNION ALL
+    SELECT created_at, 'chat', input_tokens, output_tokens, cost_micro_usd FROM chat_usages
 )
 SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM') AS month,
        count(*) FILTER (WHERE kind = 'generation'),
        count(*) FILTER (WHERE kind = 'import'),
        count(*) FILTER (WHERE kind = 'letter'),
+       count(*) FILTER (WHERE kind = 'chat'),
        coalesce(sum(input_tokens), 0)::bigint,
        coalesce(sum(output_tokens), 0)::bigint,
        coalesce(sum(cost_micro_usd), 0)::bigint,
@@ -67,7 +81,7 @@ func (r *UsageRepository) MonthlyTotals(ctx context.Context) ([]usage.MonthlyTot
 	var totals []usage.MonthlyTotal
 	for rows.Next() {
 		var m usage.MonthlyTotal
-		if err := rows.Scan(&m.Month, &m.Generations, &m.Imports, &m.CoverLetters, &m.InputTokens, &m.OutputTokens, &m.CostMicroUSD, &m.UnknownCost); err != nil {
+		if err := rows.Scan(&m.Month, &m.Generations, &m.Imports, &m.CoverLetters, &m.ChatAnswers, &m.InputTokens, &m.OutputTokens, &m.CostMicroUSD, &m.UnknownCost); err != nil {
 			return nil, fmt.Errorf("reading monthly usage: %w", err)
 		}
 		totals = append(totals, m)

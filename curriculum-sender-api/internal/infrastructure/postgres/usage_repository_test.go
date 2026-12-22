@@ -75,3 +75,27 @@ func TestUsageRepository_MonthIsUTC(t *testing.T) {
 		t.Errorf("MonthlyTotals = %+v, %v; want one total for 2026-12", got, err)
 	}
 }
+
+// Chat answers are not saved, but they were paid for: they count too.
+func TestUsageRepository_CountsChatAnswers(t *testing.T) {
+	db := newTestDB(t)
+	ctx := context.Background()
+	repo := NewUsageRepository(db)
+	at := time.Date(2026, 12, 21, 18, 0, 0, 0, time.UTC)
+	known := usage.Usage{Model: "claude-haiku-5-5", InputTokens: 4000, OutputTokens: 200, CostMicroUSD: 500, CostKnown: true}
+	unknown := usage.Usage{Model: "claude-new-model", InputTokens: 100, OutputTokens: 10}
+	for _, u := range []usage.Usage{known, unknown} {
+		if err := repo.SaveChat(ctx, u, at); err != nil {
+			t.Fatalf("SaveChat: %v", err)
+		}
+	}
+
+	got, err := repo.MonthlyTotals(ctx)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("MonthlyTotals = %+v, %v", got, err)
+	}
+	want := usage.MonthlyTotal{Month: "2026-12", ChatAnswers: 2, InputTokens: 4100, OutputTokens: 210, CostMicroUSD: 500, UnknownCost: 1}
+	if got[0] != want {
+		t.Errorf("total = %+v, want %+v", got[0], want)
+	}
+}

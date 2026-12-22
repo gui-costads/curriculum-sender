@@ -40,15 +40,7 @@ func NewCoverLetterService(
 // tailoring, it tries once more after Fabrication, telling the LLM what to
 // fix, and saves nothing unless a letter without Fabrication came out.
 func (s *CoverLetterService) WriteCoverLetter(ctx context.Context, rawPostingID, rawTailoredID string) (tailoring.CoverLetter, error) {
-	postingID, err := job.ParseID(rawPostingID)
-	if err != nil {
-		return tailoring.CoverLetter{}, job.ErrNotFound
-	}
-	posting, err := s.jobs.FindByID(ctx, postingID)
-	if err != nil {
-		return tailoring.CoverLetter{}, err
-	}
-	tr, err := s.find(ctx, posting.ID(), rawTailoredID)
+	posting, tr, err := findTailored(ctx, s.jobs, s.tailored, rawPostingID, rawTailoredID)
 	if err != nil {
 		return tailoring.CoverLetter{}, err
 	}
@@ -83,20 +75,29 @@ func (s *CoverLetterService) WriteCoverLetter(ctx context.Context, rawPostingID,
 	}
 }
 
-// find returns the posting's TailoredResume with that id. The id must
-// belong to this posting: a letter is always for the job in the address.
-func (s *CoverLetterService) find(ctx context.Context, postingID job.ID, rawID string) (tailoring.TailoredResume, error) {
-	if !ident.IsUUID(rawID) {
-		return tailoring.TailoredResume{}, tailoring.ErrNotFound
-	}
-	all, err := s.tailored.ListByPosting(ctx, postingID)
+// findTailored returns the posting and its TailoredResume with that id,
+// both from the address. The tailored resume must belong to this posting:
+// what is written or explained is always about the job in the address.
+func findTailored(ctx context.Context, jobs job.Repository, tailored tailoring.Repository, rawPostingID, rawTailoredID string) (job.Posting, tailoring.TailoredResume, error) {
+	postingID, err := job.ParseID(rawPostingID)
 	if err != nil {
-		return tailoring.TailoredResume{}, err
+		return job.Posting{}, tailoring.TailoredResume{}, job.ErrNotFound
+	}
+	posting, err := jobs.FindByID(ctx, postingID)
+	if err != nil {
+		return job.Posting{}, tailoring.TailoredResume{}, err
+	}
+	if !ident.IsUUID(rawTailoredID) {
+		return job.Posting{}, tailoring.TailoredResume{}, tailoring.ErrNotFound
+	}
+	all, err := tailored.ListByPosting(ctx, posting.ID())
+	if err != nil {
+		return job.Posting{}, tailoring.TailoredResume{}, err
 	}
 	for _, t := range all {
-		if string(t.ID()) == rawID {
-			return t, nil
+		if string(t.ID()) == rawTailoredID {
+			return posting, t, nil
 		}
 	}
-	return tailoring.TailoredResume{}, tailoring.ErrNotFound
+	return job.Posting{}, tailoring.TailoredResume{}, tailoring.ErrNotFound
 }

@@ -21,6 +21,7 @@ type Services struct {
 	Ignored  IgnoredTermsStore
 	Usage    UsageReader
 	Letters  CoverLetterWriter
+	Chat     ChatAnswerer
 }
 
 // NewRouter builds the API's routes. Since Go 1.22, http.ServeMux understands
@@ -41,6 +42,7 @@ func NewRouter(s Services, cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/jobs", jh.list)
 	mux.HandleFunc("GET /api/jobs/{id}", jh.get)
 	mux.HandleFunc("POST /api/jobs/{id}/tailored-resumes/{tailoredId}/cover-letters", letterHandlers{writer: s.Letters}.post)
+	mux.HandleFunc("POST /api/jobs/{id}/tailored-resumes/{tailoredId}/chat", chatHandlers{chat: s.Chat}.post)
 	ih := ignoredTermsHandlers{store: s.Ignored}
 	mux.HandleFunc("GET /api/coverage/ignored-terms", ih.get)
 	mux.HandleFunc("PUT /api/coverage/ignored-terms", ih.put)

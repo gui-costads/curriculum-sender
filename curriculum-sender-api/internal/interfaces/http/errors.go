@@ -70,6 +70,10 @@ func writeDomainError(w http.ResponseWriter, err error) {
 	case errors.Is(err, tailoring.ErrTailorFailed):
 		// 502 Bad Gateway: the upstream service (Claude) gave an unusable answer.
 		writeCodedError(w, http.StatusBadGateway, "tailor_failed", "Claude could not generate the tailored resume", []string{err.Error()})
+	case errors.Is(err, tailoring.ErrInvalidChat):
+		writeError(w, http.StatusUnprocessableEntity, "chat is invalid", details(err))
+	case errors.Is(err, tailoring.ErrChatFailed):
+		writeCodedError(w, http.StatusBadGateway, "chat_failed", "Claude could not answer the question", []string{err.Error()})
 	case errors.Is(err, tailoring.ErrLetterFailed):
 		writeCodedError(w, http.StatusBadGateway, "letter_failed", "Claude could not write the cover letter", []string{err.Error()})
 	default:

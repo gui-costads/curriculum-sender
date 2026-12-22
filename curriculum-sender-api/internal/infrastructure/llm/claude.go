@@ -53,11 +53,9 @@ var (
 // with failed, the caller's domain error. Network errors, 429 and 5xx are
 // retried by the SDK itself before an error comes back.
 func (c *Claude) ask(ctx context.Context, system string, content []anthropic.BetaContentBlockParamUnion, s schema, failed error) (string, usage.Usage, error) {
-	params := anthropic.BetaMessageNewParams{
-		Model:     c.model,
-		MaxTokens: 16000,
-		System:    []anthropic.BetaTextBlockParam{{Text: system}},
-		Messages:  []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(content...)},
+	return c.send(ctx, anthropic.BetaMessageNewParams{
+		System:   []anthropic.BetaTextBlockParam{{Text: system}},
+		Messages: []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(content...)},
 		OutputConfig: anthropic.BetaOutputConfigParam{
 			// Careful work under strict rules benefits from more reasoning
 			// than this model's default ("medium").
@@ -65,7 +63,14 @@ func (c *Claude) ask(ctx context.Context, system string, content []anthropic.Bet
 			// Structured outputs: the answer is guaranteed to match the schema.
 			Format: anthropic.BetaJSONOutputFormatParam{Schema: s},
 		},
-	}
+	}, failed)
+}
+
+// send makes one call with the model, the token limit and the fallback of
+// this adapter, and reads only an answer that ended normally.
+func (c *Claude) send(ctx context.Context, params anthropic.BetaMessageNewParams, failed error) (string, usage.Usage, error) {
+	params.Model = c.model
+	params.MaxTokens = 16000
 	if serverFallback(c.model) {
 		// If a safety classifier declines, another model answers in the same
 		// call; its answer still goes through the same checks.

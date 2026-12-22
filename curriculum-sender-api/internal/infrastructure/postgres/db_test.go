@@ -37,7 +37,7 @@ func newTestDB(t *testing.T) *pgxpool.Pool {
 	if err := Migrate(ctx, db, migrations.FS); err != nil {
 		t.Fatalf("migrating: %v", err)
 	}
-	if _, err := db.Exec(ctx, `TRUNCATE tailored_resumes, resume_versions, job_postings, coverage_ignored_terms, import_usages, cover_letters`); err != nil {
+	if _, err := db.Exec(ctx, `TRUNCATE tailored_resumes, resume_versions, job_postings, coverage_ignored_terms, import_usages, cover_letters, chat_usages`); err != nil {
 		t.Fatalf("truncating: %v", err)
 	}
 	return db

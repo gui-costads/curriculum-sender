@@ -48,6 +48,7 @@ describe('describeMonth', () => {
     imports: 0,
     coverLetters: 0,
     chatAnswers: 0,
+    questionRounds: 0,
     inputTokens: 0,
     outputTokens: 0,
     costMicroUsd: 0,
@@ -59,6 +60,15 @@ describe('describeMonth', () => {
   it('counts chat answers too', () => {
     expect(text({ imports: 1, chatAnswers: 3, costMicroUsd: 3000 })).toBe(
       'Dezembro de 2026: US$ 0,003 em 1 importação e 3 respostas do chat',
+    );
+  });
+
+  it('counts rounds of questions too', () => {
+    expect(text({ generations: 1, questionRounds: 2, costMicroUsd: 3000 })).toBe(
+      'Dezembro de 2026: US$ 0,003 em 1 geração e 2 rodadas de perguntas',
+    );
+    expect(text({ questionRounds: 1, unknownCost: 1 })).toBe(
+      'Dezembro de 2026: custo desconhecido em 1 rodada de perguntas',
     );
   });
 

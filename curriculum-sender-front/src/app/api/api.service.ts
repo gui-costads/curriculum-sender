@@ -10,6 +10,7 @@ import {
   CreateJobResponse,
   ImportResult,
   JobPosting,
+  JobQuestions,
   JobPostingDetail,
   JobPostingList,
   Resume,
@@ -112,16 +113,30 @@ export class ApiService {
 
   /** Synchronous on the API side: the answer comes when Claude is done (~1 min). */
   createJob(request: CreateJobRequest): Observable<CreateJobResponse> {
-    const description = request.description?.trim();
-    const body: CreateJobRequest = description
-      ? { url: request.url, description }
-      : { url: request.url };
+    const guidance = (request.guidance ?? [])
+      .map((g) => ({ question: g.question, answer: g.answer.trim() }))
+      .filter((g) => g.answer);
+    const body: CreateJobRequest = jobBody(request);
+    if (guidance.length > 0) {
+      body.guidance = guidance;
+    }
     return this.http.post<CreateJobResponse>('/api/jobs', body);
+  }
+
+  /** What Claude wants to ask before tailoring; each call costs money. */
+  askJobQuestions(request: CreateJobRequest): Observable<JobQuestions> {
+    return this.http.post<JobQuestions>('/api/jobs/questions', jobBody(request));
   }
 
   getResumeVersion(version: number): Observable<ResumeVersion> {
     return this.http.get<ResumeVersion>(`/api/resume/versions/${version}`);
   }
+}
+
+/** The job itself: the pasted text goes only when there is some. */
+function jobBody({ url, description }: CreateJobRequest): CreateJobRequest {
+  const text = description?.trim();
+  return text ? { url, description: text } : { url };
 }
 
 /**

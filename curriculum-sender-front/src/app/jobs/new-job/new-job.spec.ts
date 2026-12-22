@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { ApiService } from '../../api/api.service';
-import { ApiError, CreateJobRequest, CreateJobResponse } from '../../api/api.models';
+import { ApiError, CreateJobRequest, CreateJobResponse, JobQuestions } from '../../api/api.models';
 import { NewJob } from './new-job';
 
 @Component({ template: '' })
@@ -13,6 +13,19 @@ class Blank {}
 class FakeApi {
   requests: CreateJobRequest[] = [];
   answer: Observable<CreateJobResponse> = of({ jobPosting: { id: 'a1' } } as CreateJobResponse);
+
+  questionRequests: CreateJobRequest[] = [];
+  questions: Observable<JobQuestions> = of({
+    questions: [
+      { question: 'O que destacar?', reason: 'A vaga pede APIs.' },
+      { question: 'Algo a omitir?', reason: 'O currículo é longo.' },
+    ],
+  });
+
+  askJobQuestions(request: CreateJobRequest) {
+    this.questionRequests.push(request);
+    return this.questions;
+  }
 
   llm: Observable<void> = of(undefined);
 
@@ -51,10 +64,94 @@ async function render(api: FakeApi) {
     page.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     await fixture.whenStable();
   };
-  return { fixture, page, type, send };
+  const ask = async () => {
+    page.querySelector<HTMLButtonElement>('button.ask')!.click();
+    await fixture.whenStable();
+  };
+  return { fixture, page, type, send, ask };
 }
 
 describe('NewJob', () => {
+  describe('questions before generating', () => {
+    it('shows what Claude asks and sends the answers', async () => {
+      const api = new FakeApi();
+      const { page, type, send, ask } = await render(api);
+      await type('#url', 'https://jobs.example.com/1');
+
+      await ask();
+      expect(api.questionRequests).toEqual([
+        { url: 'https://jobs.example.com/1', description: '' },
+      ]);
+      const section = page.querySelector('.questions')!;
+      expect(section.textContent).toContain('O que destacar?');
+      expect(section.textContent).toContain('A vaga pede APIs.');
+      expect(section.textContent).toContain('currículo base'); // answers add no facts
+      expect(page.querySelector('button.ask')).toBeNull(); // asking again costs again
+      expect(api.requests).toEqual([]);
+
+      await type('#answer-0', 'As APIs de cobrança');
+      await send();
+      expect(api.requests[0].guidance?.[0]).toEqual({
+        question: 'O que destacar?',
+        answer: 'As APIs de cobrança',
+      });
+    });
+
+    it('does not send answers given for another job', async () => {
+      const api = new FakeApi();
+      const { page, type, send, ask } = await render(api);
+      await type('#url', 'https://jobs.example.com/1');
+      await ask();
+      await type('#answer-0', 'APIs');
+
+      await type('#url', 'https://jobs.example.com/2');
+      expect(page.querySelector('.questions')).toBeNull();
+      expect(page.querySelector('button.ask')).not.toBeNull();
+      await send();
+      expect(api.requests[0].guidance).toBeUndefined();
+    });
+
+    it('says when Claude has no doubts', async () => {
+      const api = new FakeApi();
+      api.questions = of({ questions: [] });
+      const { page, type, ask } = await render(api);
+      await type('#url', 'https://jobs.example.com/1');
+      await ask();
+
+      expect(page.querySelector('.questions')?.textContent).toContain('não tem dúvidas');
+    });
+
+    it('checks the link first and explains a failure', async () => {
+      const api = new FakeApi();
+      const { page, type, ask } = await render(api);
+      await ask();
+      expect(page.querySelector('#url-error')?.textContent).toContain('Informe o link');
+      expect(api.questionRequests).toEqual([]);
+
+      api.questions = failWith(502, { code: 'questions_failed', error: 'x' });
+      await type('#url', 'https://jobs.example.com/1');
+      await ask();
+      expect(page.querySelector('[role="alert"]')?.textContent).toContain('preparar as perguntas');
+
+      api.questions = failWith(422, { code: 'job_unreadable', error: 'x' });
+      await ask();
+      expect(page.querySelector('#description')).not.toBeNull();
+    });
+
+    it('locks both buttons while it waits', async () => {
+      const api = new FakeApi();
+      api.questions = new Subject<JobQuestions>();
+      const { page, type, send, ask } = await render(api);
+      await type('#url', 'https://jobs.example.com/1');
+      await ask();
+
+      expect(page.querySelector('.working')?.textContent).toContain('dúvidas');
+      expect(page.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+      await send();
+      expect(api.requests).toEqual([]);
+    });
+  });
+
   // Checked when the page opens, so a refused key shows before the Owner
   // pastes a job and waits a minute for nothing.
   it('warns at once when Claude cannot be called, but still lets the Owner send', async () => {

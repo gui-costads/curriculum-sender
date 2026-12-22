@@ -53,10 +53,14 @@ export function describeMonth(m: MonthlyUsage): string {
     m.imports > 0 ? counted(m.imports, 'importação', 'importações') : '',
     m.coverLetters > 0 ? counted(m.coverLetters, 'carta', 'cartas') : '',
     m.chatAnswers > 0 ? counted(m.chatAnswers, 'resposta do chat', 'respostas do chat') : '',
+    m.questionRounds > 0
+      ? counted(m.questionRounds, 'rodada de perguntas', 'rodadas de perguntas')
+      : '',
   ].filter(Boolean);
   const list = what.length > 1 ? `${what.slice(0, -1).join(', ')} e ${what.at(-1)}` : what[0];
   const title = `${name[0].toUpperCase()}${name.slice(1)}`;
-  if (m.unknownCost === m.generations + m.imports + m.coverLetters + m.chatAnswers) {
+  const entries = m.generations + m.imports + m.coverLetters + m.chatAnswers + m.questionRounds;
+  if (m.unknownCost === entries) {
     return `${title}: custo desconhecido em ${list}`; // not US$ 0,00
   }
   const unknown = m.unknownCost > 0 ? ` (${count.format(m.unknownCost)} sem custo conhecido)` : '';

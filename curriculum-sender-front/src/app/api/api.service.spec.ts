@@ -38,6 +38,7 @@ describe('ApiService', () => {
       imports: 1,
       coverLetters: 0,
       chatAnswers: 0,
+      questionRounds: 0,
       inputTokens: 13000,
       outputTokens: 4500,
       costMicroUsd: 3550,
@@ -204,6 +205,28 @@ describe('ApiService.createJob', () => {
       url: 'https://x.example',
       description: 'We need Go.',
     });
+  });
+
+  it('sends only the questions that were answered', () => {
+    api
+      .createJob({
+        url: 'https://x.example',
+        guidance: [
+          { question: 'Focus?', answer: ' APIs ' },
+          { question: 'Leave out?', answer: '  ' },
+        ],
+      })
+      .subscribe();
+    expect(http.expectOne('/api/jobs').request.body).toEqual({
+      url: 'https://x.example',
+      guidance: [{ question: 'Focus?', answer: 'APIs' }],
+    });
+  });
+
+  it('asks for the questions about a job', () => {
+    api.askJobQuestions({ url: 'https://x.example', description: ' We need Go. ' }).subscribe();
+    const req = http.expectOne({ method: 'POST', url: '/api/jobs/questions' });
+    expect(req.request.body).toEqual({ url: 'https://x.example', description: 'We need Go.' });
   });
 });
 

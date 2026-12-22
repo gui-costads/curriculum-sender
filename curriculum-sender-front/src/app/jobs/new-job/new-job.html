@@ -44,16 +44,62 @@
     </button>
   }
 
+  @if (questionsShown()) {
+    <section class="questions panel" aria-labelledby="questions-title">
+      <h3 id="questions-title">Antes de gerar</h3>
+      @if (jobForm.questions.length === 0) {
+        <p role="status">O Claude não tem dúvidas sobre esta vaga. Pode gerar o currículo.</p>
+      } @else {
+        <p class="hint" role="status">
+          Responda o que quiser; em branco também serve. As respostas orientam o que destacar, o que
+          omitir e o tom. Um fato que não está no seu currículo base não entra no resultado:
+          acrescente-o lá antes.
+        </p>
+        <ol>
+          @for (q of jobForm.questions; track $index) {
+            <li>
+              <div class="field">
+                <label [for]="'answer-' + $index">{{ q.question().value() }}</label>
+                <p class="hint" [id]="'reason-' + $index">{{ q.reason().value() }}</p>
+                <textarea
+                  rows="2"
+                  [id]="'answer-' + $index"
+                  [formField]="q.answer"
+                  [attr.aria-describedby]="'reason-' + $index"
+                ></textarea>
+                @for (e of q.answer().errors(); track e.kind) {
+                  <p class="field-error">{{ e.message }}</p>
+                }
+              </div>
+            </li>
+          }
+        </ol>
+      }
+      @if (questionsCost(); as cost) {
+        <p class="meta">{{ cost }}</p>
+      }
+    </section>
+  }
+
   @if (error(); as e) {
     <app-problem-box [message]="e.message" [details]="e.details" />
   }
 
   <div class="actions">
-    <button type="submit" class="btn btn-primary" [disabled]="sending()">Gerar currículo</button>
-    @if (sending()) {
+    <button type="submit" class="btn btn-primary" [disabled]="waiting() !== null">
+      Gerar currículo
+    </button>
+    @if (!questionsShown()) {
+      <button type="button" class="ask btn" [disabled]="waiting() !== null" (click)="ask()">
+        Tirar dúvidas antes
+      </button>
+    }
+    @if (waiting() === 'resume') {
       <p role="status" class="working">
         Gerando o currículo ajustado… pode levar cerca de um minuto.
       </p>
+    } @else if (waiting() === 'questions') {
+      <p role="status" class="working">O Claude está lendo a vaga e anotando as dúvidas…</p>
     }
   </div>
 </form>

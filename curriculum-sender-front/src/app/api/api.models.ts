@@ -164,6 +164,20 @@ export interface JobPostingDetail {
 export interface CreateJobRequest {
   url: string;
   description?: string;
+  /** Answers to the questions of POST /api/jobs/questions (optional). */
+  guidance?: Guidance[];
+}
+
+/** An answered question: it steers the rewrite, it cannot add facts. */
+export interface Guidance {
+  question: string;
+  answer: string;
+}
+
+/** POST /api/jobs/questions: what Claude wants to know; [] = no doubts. */
+export interface JobQuestions {
+  questions: { question: string; reason: string }[];
+  usage?: LlmUsage;
 }
 
 export interface CreateJobResponse {
@@ -191,6 +205,7 @@ export interface MonthlyUsage {
   imports: number;
   coverLetters: number;
   chatAnswers: number;
+  questionRounds: number;
   inputTokens: number;
   outputTokens: number;
   /** Sum of the known costs, in millionths of a dollar. */
@@ -208,6 +223,7 @@ export type ApiErrorCode =
   | 'tailor_failed'
   | 'letter_failed'
   | 'chat_failed'
+  | 'questions_failed'
   | LlmErrorCode;
 
 /** Every API error has this body. */

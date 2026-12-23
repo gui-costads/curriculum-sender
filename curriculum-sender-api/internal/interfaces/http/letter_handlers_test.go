@@ -37,7 +37,7 @@ func sampleLetter(t *testing.T) tailoring.CoverLetter {
 	c, err := tailoring.RestoreCoverLetter("6f1c3e1a-0000-4000-8000-0000000000d3", letterTailoredID,
 		[]tailoring.Paragraph{
 			{Text: "Hello, Example team.", Sources: []tailoring.HighlightRef{}},
-			{Text: "I built the billing API.", Sources: []tailoring.HighlightRef{{Experience: 0, Highlight: 1}}},
+			{Text: "I built the billing API.", Sources: []tailoring.HighlightRef{{Entry: 0, Highlight: 1}}},
 		},
 		time.Date(2026, 12, 21, 18, 0, 0, 0, time.UTC),
 		usage.Usage{Model: "claude-haiku-5-5", InputTokens: 3000, OutputTokens: 600, CostMicroUSD: 600, CostKnown: true})

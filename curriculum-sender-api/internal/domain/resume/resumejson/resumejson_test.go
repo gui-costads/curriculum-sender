@@ -25,6 +25,7 @@ const fullJSON = `{
     { "company": "Babbage & Co", "role": "Intern",
       "startDate": "2020-03", "endDate": "2021-12", "highlights": [] }
   ],
+  "projects": [{ "name": "Engine", "url": "https://github.com/ada/engine", "highlights": ["Wrote it in Go"] }],
   "education": [
     { "institution": "University of London", "degree": "BSc", "startDate": "2018-02", "endDate": "" }
   ],
@@ -58,6 +59,9 @@ func TestUnmarshal_FullDocument(t *testing.T) {
 	}
 	if got := r.Certifications[0].Date.String(); got != "2023-05" {
 		t.Errorf("certification date = %q", got)
+	}
+	if want := []resume.Project{{Name: "Engine", URL: "https://github.com/ada/engine", Highlights: []string{"Wrote it in Go"}}}; !reflect.DeepEqual(r.Projects, want) {
+		t.Errorf("projects = %+v, want %+v", r.Projects, want)
 	}
 	if r.Languages[0].Level != "Native" {
 		t.Errorf("language level = %q", r.Languages[0].Level)
@@ -128,7 +132,7 @@ func TestMarshal_ShapesForClients(t *testing.T) {
 	if v, ok := exp["endDate"]; !ok || v != nil {
 		t.Errorf(`current job endDate = %v (present=%v), want null`, v, ok)
 	}
-	for _, key := range []string{"skills", "education", "certifications", "languages"} {
+	for _, key := range []string{"skills", "projects", "education", "certifications", "languages"} {
 		if _, isList := doc[key].([]any); !isList {
 			t.Errorf("%s = %v, want [] (never null) so clients can iterate safely", key, doc[key])
 		}
@@ -162,5 +166,17 @@ func TestUnmarshal_DateErrorSaysWhere(t *testing.T) {
 	_, err := Unmarshal([]byte(`{"experiences": [{}, {"startDate": "bad"}]}`))
 	if err == nil || !strings.Contains(err.Error(), "experiences[1].startDate") {
 		t.Errorf("error = %v, want it to point at experiences[1].startDate", err)
+	}
+}
+
+// Versions saved before projects existed have no such key.
+func TestUnmarshal_WithoutProjects(t *testing.T) {
+	r, err := Unmarshal([]byte(`{"name": "Ada"}`))
+	if err != nil || r.Projects != nil {
+		t.Errorf("got %+v, %v; want no projects", r.Projects, err)
+	}
+	c, err := UnmarshalTailored([]byte(`{"name": "Ada"}`))
+	if err != nil || c.Projects != nil {
+		t.Errorf("tailored: got %+v, %v; want no projects", c.Projects, err)
 	}
 }

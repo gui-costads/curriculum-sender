@@ -75,6 +75,9 @@ func newFreeTextRules(base resume.Resume, job string, tr Translation) freeTextRu
 	for _, l := range base.Contact.Links {
 		texts = append(texts, l.Label, l.URL)
 	}
+	for _, p := range base.Projects {
+		texts = append(texts, p.URL)
+	}
 	return freeTextRules{
 		baseText:   strings.ToLower(strings.Join(texts, "\n")),
 		baseTokens: tokenSet(texts),

@@ -71,7 +71,7 @@ func TestLetterSchema_Order(t *testing.T) {
 	// Models later than Claude 5.5 follow the property order, and an array
 	// whose items end in long text can stop after the first item: the long
 	// "text" goes first, the short "sources" last.
-	if !strings.Contains(s, `"required":["text","sources"]`) || !strings.Contains(s, `"required":["experience","highlight"]`) {
+	if !strings.Contains(s, `"required":["text","sources"]`) || !strings.Contains(s, `"required":["section","entry","highlight"]`) {
 		t.Errorf("schema order: %s", s)
 	}
 	if i, j := strings.Index(s, `"jobLanguage"`), strings.Index(s, `"paragraphs"`); i < 0 || j < 0 || i > j {
@@ -90,7 +90,7 @@ func TestLetterSystemPrompt_TreatsTheJobAsData(t *testing.T) {
 func TestParseLetter(t *testing.T) {
 	got, err := parseLetter(`{"jobLanguage": "en", "resumeLanguage": "pt", "paragraphs": [
 	  {"text": "I am applying.", "sources": []},
-	  {"text": "I built the billing API.", "sources": [{"experience": 0, "highlight": 0}]}]}`)
+	  {"text": "I built the billing API.", "sources": [{"section": "experiences", "entry": 0, "highlight": 0}, {"section": "projects", "entry": 1, "highlight": 2}]}]}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,9 @@ func TestParseLetter(t *testing.T) {
 		JobLanguage: "en", ResumeLanguage: "pt",
 		Paragraphs: []tailoring.Paragraph{
 			{Text: "I am applying.", Sources: []tailoring.HighlightRef{}},
-			{Text: "I built the billing API.", Sources: []tailoring.HighlightRef{{Experience: 0, Highlight: 0}}},
+			{Text: "I built the billing API.", Sources: []tailoring.HighlightRef{
+				{Entry: 0, Highlight: 0}, {Section: tailoring.InProjects, Entry: 1, Highlight: 2},
+			}},
 		},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -109,5 +111,23 @@ func TestParseLetter(t *testing.T) {
 func TestParseLetter_NotJSON(t *testing.T) {
 	if _, err := parseLetter("Dear hiring manager"); !errors.Is(err, tailoring.ErrLetterFailed) {
 		t.Errorf("err = %v, want ErrLetterFailed", err)
+	}
+}
+
+func TestParseLetter_UnknownSection(t *testing.T) {
+	_, err := parseLetter(`{"paragraphs": [{"text": "x", "sources": [{"section": "skills", "entry": 0, "highlight": 0}]}]}`)
+	if !errors.Is(err, tailoring.ErrLetterFailed) {
+		t.Errorf("err = %v, want ErrLetterFailed", err)
+	}
+}
+
+// Every prompt that carries a resume has to know what projects are.
+func TestPrompts_KnowProjects(t *testing.T) {
+	for name, prompt := range map[string]string{
+		"tailor": systemPrompt, "letter": letterSystemPrompt, "chat": chatSystemPrompt, "convert": convertPrompt,
+	} {
+		if !strings.Contains(prompt, "project") {
+			t.Errorf("the %s prompt does not mention projects", name)
+		}
 	}
 }

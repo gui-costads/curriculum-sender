@@ -118,6 +118,12 @@ func contentText(c Content) []string {
 			texts = append(texts, h.Text)
 		}
 	}
+	for _, p := range c.Projects {
+		texts = append(texts, p.Name)
+		for _, h := range p.Highlights {
+			texts = append(texts, h.Text)
+		}
+	}
 	for _, e := range c.Education {
 		texts = append(texts, e.Institution, e.Degree)
 	}

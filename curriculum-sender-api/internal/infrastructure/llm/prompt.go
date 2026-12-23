@@ -30,18 +30,18 @@ The tailored resume may only contain what the person wrote in their resume. The 
 You may:
 - rewrite "headline" and "summary" to emphasise what matters for this job;
 - reorder "skills" and leave out the ones that do not matter for the job;
-- reorder and reword each experience's highlights, and leave out highlights that do not matter for the job.
+- reorder and reword the highlights of each experience and project, and leave out highlights that do not matter for the job.
 
 You may not:
-- add an experience, company, role, date, education, certification, language or skill that is not in the resume;
-- remove an experience, education or certification, or change their order;
-- change company, institution, dates or certification names; role and degree stay identical unless the job is written in another language than the resume, in which case they may only be translated;
+- add an experience, project, company, role, date, education, certification, language or skill that is not in the resume;
+- remove an experience, project, education or certification, or change their order;
+- change company, institution, dates, certification names, or project names and links (project names are never translated); role and degree stay identical unless the job is written in another language than the resume, in which case they may only be translated;
 - change name or contact details, or raise a language level;
 - write a number, percentage, amount or period of time that is not in the original text: a highlight may only use numbers from the highlight it rewrites, and headline and summary only numbers written somewhere in the resume. Do not compute years of experience.
 
 Rules for the fields:
 - "skills": each skill must be written exactly as in the resume (same spelling, no synonyms, no translation).
-- Each highlight is {"text", "source"}: "source" is the zero-based index of the original highlight it rewrites, in the same experience. Every highlight needs a source.
+- Each highlight is {"text", "source"}: "source" is the zero-based index of the original highlight it rewrites, in the same experience or project. Every highlight needs a source.
 - Write the tailored resume in the language of the job description, translating the resume's content when needed without adding facts.
 - "jobTitle" and "company": as written in the job description; empty string when it does not say.
 - "jobLanguage" and "resumeLanguage": ISO 639-1 codes (for example "pt", "en") of the job description and of the resume.

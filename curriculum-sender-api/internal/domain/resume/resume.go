@@ -21,6 +21,7 @@ var (
 	ErrInstitutionRequired       = ruleViolation("institution is required")
 	ErrDegreeRequired            = ruleViolation("degree is required")
 	ErrCertificationNameRequired = ruleViolation("certification name is required")
+	ErrProjectNameRequired       = ruleViolation("project name is required")
 	ErrBlankSkill                = ruleViolation("skill cannot be blank")
 )
 
@@ -32,6 +33,7 @@ type Resume struct {
 	Contact        Contact
 	Skills         []string
 	Experiences    []Experience
+	Projects       []Project
 	Education      []Education
 	Certifications []Certification
 	Languages      []Language
@@ -54,6 +56,14 @@ type Experience struct {
 	Company    string
 	Role       string
 	Period     Period
+	Highlights []string
+}
+
+// Project is something the Owner built outside the listed jobs. It has no
+// dates or role: its highlights say what was done, its link lets a reader check.
+type Project struct {
+	Name       string
+	URL        string // optional
 	Highlights []string
 }
 
@@ -122,6 +132,11 @@ func (r Resume) Validate() error {
 			add("experience %d", i, ErrEndBeforeStart)
 		}
 	}
+	for i, p := range r.Projects {
+		if isBlank(p.Name) {
+			add("project %d", i, ErrProjectNameRequired)
+		}
+	}
 	for i, ed := range r.Education {
 		if isBlank(ed.Institution) {
 			add("education %d", i, ErrInstitutionRequired)
@@ -152,6 +167,10 @@ func (r Resume) clone() Resume {
 	c.Experiences = slices.Clone(r.Experiences)
 	for i := range c.Experiences {
 		c.Experiences[i].Highlights = slices.Clone(r.Experiences[i].Highlights)
+	}
+	c.Projects = slices.Clone(r.Projects)
+	for i := range c.Projects {
+		c.Projects[i].Highlights = slices.Clone(r.Projects[i].Highlights)
 	}
 	c.Education = slices.Clone(r.Education)
 	c.Certifications = slices.Clone(r.Certifications)

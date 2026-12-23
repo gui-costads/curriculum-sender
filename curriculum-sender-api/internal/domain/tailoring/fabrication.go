@@ -53,6 +53,7 @@ func DetectFabrication(base resume.Resume, job string, t Content, translation Tr
 	d.checkSkills(base.Skills, t.Skills)
 	d.checkLanguages(base.Languages, t.Languages)
 	d.checkExperiences(base.Experiences, t.Experiences, translation)
+	d.checkProjects(base.Projects, t.Projects)
 	d.checkEducation(base.Education, t.Education, translation)
 	d.checkCertifications(base.Certifications, t.Certifications)
 
@@ -62,6 +63,11 @@ func DetectFabrication(base resume.Resume, job string, t Content, translation Tr
 	for i, e := range t.Experiences {
 		for j, h := range e.Highlights {
 			d.checkFreeText(fmt.Sprintf("experiences[%d].highlights[%d]", i, j), h.Text, free, true)
+		}
+	}
+	for i, p := range t.Projects {
+		for j, h := range p.Highlights {
+			d.checkFreeText(fmt.Sprintf("projects[%d].highlights[%d]", i, j), h.Text, free, true)
 		}
 	}
 
@@ -121,14 +127,36 @@ func (d *detector) checkExperiences(base []resume.Experience, tailored []Experie
 		if tr == SameLanguage {
 			d.sameText(path+".role", b.Role, t.Role)
 		}
-		for j, h := range t.Highlights {
-			hpath := fmt.Sprintf("%s.highlights[%d]", path, j)
-			if h.Source < 0 || h.Source >= len(b.Highlights) {
-				d.add(hpath, ErrHighlightWithoutSource, "source %d does not exist (this experience has %d highlights)", h.Source, len(b.Highlights))
-				continue
-			}
-			d.numbersFrom(hpath, h.Text, numbersIn(b.Highlights[h.Source]), fmt.Sprintf("source highlight %d", h.Source))
+		d.checkHighlights(path, b.Highlights, t.Highlights)
+	}
+}
+
+// checkProjects: all of them stay, in order. Names and links are never
+// translated: a project's name is a proper name.
+func (d *detector) checkProjects(base []resume.Project, tailored []Project) {
+	if len(base) != len(tailored) {
+		d.add("projects", ErrStructureChanged, "resume has %d projects, tailored has %d: keep all of them, in order", len(base), len(tailored))
+		return
+	}
+	for i, b := range base {
+		t := tailored[i]
+		path := fmt.Sprintf("projects[%d]", i)
+		d.sameText(path+".name", b.Name, t.Name)
+		d.sameText(path+".url", b.URL, t.URL)
+		d.checkHighlights(path, b.Highlights, t.Highlights)
+	}
+}
+
+// checkHighlights: each one points at a highlight of the same entry (an
+// experience or a project) and has only that one's numbers.
+func (d *detector) checkHighlights(path string, base []string, tailored []Highlight) {
+	for j, h := range tailored {
+		hpath := fmt.Sprintf("%s.highlights[%d]", path, j)
+		if h.Source < 0 || h.Source >= len(base) {
+			d.add(hpath, ErrHighlightWithoutSource, "source %d does not exist (this entry has %d highlights)", h.Source, len(base))
+			continue
 		}
+		d.numbersFrom(hpath, h.Text, numbersIn(base[h.Source]), fmt.Sprintf("source highlight %d", h.Source))
 	}
 }
 
@@ -175,6 +203,10 @@ func allText(r resume.Resume) []string {
 	for _, e := range r.Experiences {
 		texts = append(texts, e.Company, e.Role)
 		texts = append(texts, e.Highlights...)
+	}
+	for _, p := range r.Projects {
+		texts = append(texts, p.Name)
+		texts = append(texts, p.Highlights...)
 	}
 	for _, e := range r.Education {
 		texts = append(texts, e.Institution, e.Degree)

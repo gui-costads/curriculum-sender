@@ -30,6 +30,7 @@ type resumeJSON struct {
 	Contact        contactJSON         `json:"contact"`
 	Skills         []string            `json:"skills"`
 	Experiences    []experienceJSON    `json:"experiences"`
+	Projects       []projectJSON       `json:"projects"` // absent in versions saved before it existed
 	Education      []educationJSON     `json:"education"`
 	Certifications []certificationJSON `json:"certifications"`
 	Languages      []languageJSON      `json:"languages"`
@@ -53,6 +54,12 @@ type experienceJSON struct {
 	StartDate string `json:"startDate"`
 	// A pointer distinguishes JSON null (current job) from a date string.
 	EndDate    *string  `json:"endDate"`
+	Highlights []string `json:"highlights"`
+}
+
+type projectJSON struct {
+	Name       string   `json:"name"`
+	URL        string   `json:"url"`
 	Highlights []string `json:"highlights"`
 }
 
@@ -122,6 +129,9 @@ func (d resumeJSON) toDomain() (resume.Resume, error) {
 			Links:    mapSlice(d.Contact.Links, func(l linkJSON) resume.Link { return resume.Link(l) }),
 		},
 		Skills: nilIfEmpty(d.Skills),
+		Projects: mapSlice(d.Projects, func(p projectJSON) resume.Project {
+			return resume.Project{Name: p.Name, URL: p.URL, Highlights: nilIfEmpty(p.Highlights)}
+		}),
 		Languages: mapSlice(d.Languages, func(l languageJSON) resume.Language {
 			return resume.Language(l)
 		}),
@@ -196,6 +206,9 @@ func toJSON(r resume.Resume) resumeJSON {
 				EndDate:    end,
 				Highlights: orEmpty(e.Highlights),
 			}
+		})),
+		Projects: orEmpty(mapSlice(r.Projects, func(p resume.Project) projectJSON {
+			return projectJSON{Name: p.Name, URL: p.URL, Highlights: orEmpty(p.Highlights)}
 		})),
 		Education: orEmpty(mapSlice(r.Education, func(e resume.Education) educationJSON {
 			return educationJSON{

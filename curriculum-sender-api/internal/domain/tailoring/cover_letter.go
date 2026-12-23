@@ -30,10 +30,28 @@ type Paragraph struct {
 	Sources []HighlightRef
 }
 
-// HighlightRef points at experiences[Experience].highlights[Highlight] of
-// the ResumeVersion. Positions are safe: a ResumeVersion never changes.
+// Section is the list of the resume a highlight is in.
+type Section int
+
+const (
+	InExperiences Section = iota // the zero value: every ref made before projects existed
+	InProjects
+)
+
+// String is the section's name in the resume JSON, used in violations.
+func (s Section) String() string {
+	if s == InProjects {
+		return "projects"
+	}
+	return "experiences"
+}
+
+// HighlightRef points at highlight number Highlight of the entry number
+// Entry (an experience or a project) of the ResumeVersion. Positions are
+// safe: a ResumeVersion never changes.
 type HighlightRef struct {
-	Experience, Highlight int
+	Section          Section
+	Entry, Highlight int
 }
 
 // LetterResult is what a CoverLetterWriter returns.
@@ -141,7 +159,7 @@ func DetectLetterFabrication(base resume.Resume, jobText, title, company string,
 		for j, s := range p.Sources {
 			text, ok := highlightAt(base, s)
 			if !ok {
-				d.add(fmt.Sprintf("%s.sources[%d]", path, j), ErrHighlightWithoutSource, "experiences[%d].highlights[%d] does not exist in the resume", s.Experience, s.Highlight)
+				d.add(fmt.Sprintf("%s.sources[%d]", path, j), ErrHighlightWithoutSource, "%s[%d].highlights[%d] does not exist in the resume", s.Section, s.Entry, s.Highlight)
 				continue
 			}
 			allowed = append(allowed, text)
@@ -156,10 +174,15 @@ func DetectLetterFabrication(base resume.Resume, jobText, title, company string,
 }
 
 func highlightAt(r resume.Resume, s HighlightRef) (string, bool) {
-	if s.Experience < 0 || s.Experience >= len(r.Experiences) {
+	var hs []string
+	switch {
+	case s.Entry < 0:
 		return "", false
+	case s.Section == InExperiences && s.Entry < len(r.Experiences):
+		hs = r.Experiences[s.Entry].Highlights
+	case s.Section == InProjects && s.Entry < len(r.Projects):
+		hs = r.Projects[s.Entry].Highlights
 	}
-	hs := r.Experiences[s.Experience].Highlights
 	if s.Highlight < 0 || s.Highlight >= len(hs) {
 		return "", false
 	}

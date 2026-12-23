@@ -28,7 +28,7 @@ func TestCoverLetterRepository_SaveAndLatest(t *testing.T) {
 	repo := NewCoverLetterRepository(db)
 	paragraphs := []tailoring.Paragraph{
 		{Text: "I am applying.", Sources: []tailoring.HighlightRef{}},
-		{Text: "I built a billing API in Go.", Sources: []tailoring.HighlightRef{{Experience: 0, Highlight: 0}}},
+		{Text: "I built a billing API in Go.", Sources: []tailoring.HighlightRef{{Entry: 0, Highlight: 0}, {Section: tailoring.InProjects, Entry: 1, Highlight: 0}}},
 	}
 	used := usage.Usage{Model: "claude-haiku-5-5", InputTokens: 3000, OutputTokens: 600, CostMicroUSD: 600, CostKnown: true}
 	older := mustLetter(t, "6f1c3e1a-0000-4000-8000-000000000041", first.ID(), paragraphs[:1], savedAt, usage.Usage{})

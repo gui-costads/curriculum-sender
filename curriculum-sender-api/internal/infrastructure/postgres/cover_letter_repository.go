@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume/resumejson"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/tailoring"
 )
 
@@ -28,21 +29,16 @@ type letterContent struct {
 }
 
 type letterParagraph struct {
-	Text    string         `json:"text"`
-	Sources []letterSource `json:"sources"`
-}
-
-type letterSource struct {
-	Experience int `json:"experience"`
-	Highlight  int `json:"highlight"`
+	Text    string                  `json:"text"`
+	Sources []resumejson.SourceJSON `json:"sources"`
 }
 
 func (r *CoverLetterRepository) Save(ctx context.Context, c tailoring.CoverLetter) error {
 	var content letterContent
 	for _, p := range c.Paragraphs() {
-		sources := make([]letterSource, len(p.Sources))
+		sources := make([]resumejson.SourceJSON, len(p.Sources))
 		for i, s := range p.Sources {
-			sources[i] = letterSource(s)
+			sources[i] = resumejson.NewSource(s)
 		}
 		content.Paragraphs = append(content.Paragraphs, letterParagraph{Text: p.Text, Sources: sources})
 	}
@@ -103,7 +99,7 @@ func (r *CoverLetterRepository) LatestByTailoredResumes(ctx context.Context, ids
 		for i, p := range content.Paragraphs {
 			sources := make([]tailoring.HighlightRef, len(p.Sources))
 			for j, s := range p.Sources {
-				sources[j] = tailoring.HighlightRef(s)
+				sources[j] = s.Ref()
 			}
 			paragraphs[i] = tailoring.Paragraph{Text: p.Text, Sources: sources}
 		}

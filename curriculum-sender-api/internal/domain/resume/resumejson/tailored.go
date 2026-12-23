@@ -22,6 +22,7 @@ type tailoredJSON struct {
 	Contact        contactJSON              `json:"contact"`
 	Skills         []string                 `json:"skills"`
 	Experiences    []tailoredExperienceJSON `json:"experiences"`
+	Projects       []tailoredProjectJSON    `json:"projects"`
 	Education      []educationJSON          `json:"education"`
 	Certifications []certificationJSON      `json:"certifications"`
 	Languages      []languageJSON           `json:"languages"`
@@ -32,6 +33,12 @@ type tailoredExperienceJSON struct {
 	Role       string          `json:"role"`
 	StartDate  string          `json:"startDate"`
 	EndDate    *string         `json:"endDate"`
+	Highlights []highlightJSON `json:"highlights"`
+}
+
+type tailoredProjectJSON struct {
+	Name       string          `json:"name"`
+	URL        string          `json:"url"`
 	Highlights []highlightJSON `json:"highlights"`
 }
 
@@ -57,15 +64,21 @@ func UnmarshalTailored(data []byte) (tailoring.Content, error) {
 		Education: doc.Education, Certifications: doc.Certifications, Languages: doc.Languages,
 	}
 	var errs []error
+	checkSources := func(path string, hs []highlightJSON) {
+		for j, h := range hs {
+			if h.Source == nil {
+				errs = append(errs, fmt.Errorf("%w: %s.highlights[%d].source is required", ErrInvalidJSON, path, j))
+			}
+		}
+	}
 	for i, e := range doc.Experiences {
 		base.Experiences = append(base.Experiences, experienceJSON{
 			Company: e.Company, Role: e.Role, StartDate: e.StartDate, EndDate: e.EndDate,
 		})
-		for j, h := range e.Highlights {
-			if h.Source == nil {
-				errs = append(errs, fmt.Errorf("%w: experiences[%d].highlights[%d].source is required", ErrInvalidJSON, i, j))
-			}
-		}
+		checkSources(fmt.Sprintf("experiences[%d]", i), e.Highlights)
+	}
+	for i, p := range doc.Projects {
+		checkSources(fmt.Sprintf("projects[%d]", i), p.Highlights)
 	}
 	r, err := base.toDomain()
 	if err := errors.Join(append(errs, err)...); err != nil {
@@ -80,12 +93,26 @@ func UnmarshalTailored(data []byte) (tailoring.Content, error) {
 	for i, e := range r.Experiences {
 		c.Experiences = append(c.Experiences, tailoring.Experience{
 			Company: e.Company, Role: e.Role, Period: e.Period,
-			Highlights: mapSlice(doc.Experiences[i].Highlights, func(h highlightJSON) tailoring.Highlight {
-				return tailoring.Highlight{Text: h.Text, Source: *h.Source}
-			}),
+			Highlights: highlightsToDomain(doc.Experiences[i].Highlights),
 		})
 	}
+	c.Projects = mapSlice(doc.Projects, func(p tailoredProjectJSON) tailoring.Project {
+		return tailoring.Project{Name: p.Name, URL: p.URL, Highlights: highlightsToDomain(p.Highlights)}
+	})
 	return c, nil
+}
+
+// highlightsToDomain expects every source to be present (checked before).
+func highlightsToDomain(hs []highlightJSON) []tailoring.Highlight {
+	return mapSlice(hs, func(h highlightJSON) tailoring.Highlight {
+		return tailoring.Highlight{Text: h.Text, Source: *h.Source}
+	})
+}
+
+func highlightsToJSON(hs []tailoring.Highlight) []highlightJSON {
+	return orEmpty(mapSlice(hs, func(h tailoring.Highlight) highlightJSON {
+		return highlightJSON{Text: h.Text, Source: &h.Source}
+	}))
 }
 
 // MarshalTailored renders a TailoredResume with the same conventions as
@@ -104,14 +131,15 @@ func MarshalTailored(c tailoring.Content) ([]byte, error) {
 		Name: base.Name, Headline: base.Headline, Summary: base.Summary,
 		Contact: base.Contact, Skills: base.Skills,
 		Experiences: []tailoredExperienceJSON{},
-		Education:   base.Education, Certifications: base.Certifications, Languages: base.Languages,
+		Projects: orEmpty(mapSlice(c.Projects, func(p tailoring.Project) tailoredProjectJSON {
+			return tailoredProjectJSON{Name: p.Name, URL: p.URL, Highlights: highlightsToJSON(p.Highlights)}
+		})),
+		Education: base.Education, Certifications: base.Certifications, Languages: base.Languages,
 	}
 	for i, e := range base.Experiences {
 		doc.Experiences = append(doc.Experiences, tailoredExperienceJSON{
 			Company: e.Company, Role: e.Role, StartDate: e.StartDate, EndDate: e.EndDate,
-			Highlights: orEmpty(mapSlice(c.Experiences[i].Highlights, func(h tailoring.Highlight) highlightJSON {
-				return highlightJSON{Text: h.Text, Source: &h.Source}
-			})),
+			Highlights: highlightsToJSON(c.Experiences[i].Highlights),
 		})
 	}
 	return json.Marshal(doc)

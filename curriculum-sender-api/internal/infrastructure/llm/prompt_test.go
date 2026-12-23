@@ -60,7 +60,7 @@ func TestTailorSchema_PropertyOrder(t *testing.T) {
 	for _, order := range [][]string{
 		{`"text":`, `"source":`},
 		{`"jobTitle":`, `"company":`, `"jobLanguage":`, `"resumeLanguage":`, `"resume":`},
-		{`"name":`, `"headline":`, `"summary":`, `"contact":`, `"skills":`, `"experiences":`},
+		{`"name":`, `"headline":`, `"summary":`, `"contact":`, `"skills":`, `"experiences":`, `"projects":`, `"education":`},
 		{`"company":{`, `"role":`, `"startDate":`, `"endDate":`, `"highlights":`},
 	} {
 		last := -1

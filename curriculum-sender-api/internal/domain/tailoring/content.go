@@ -14,6 +14,7 @@ type Content struct {
 	Contact        resume.Contact
 	Skills         []string
 	Experiences    []Experience
+	Projects       []Project
 	Education      []resume.Education
 	Certifications []resume.Certification
 	Languages      []Language
@@ -30,8 +31,15 @@ type Experience struct {
 	Highlights []Highlight
 }
 
+// Project is a base project with rewritten highlights.
+type Project struct {
+	Name       string
+	URL        string
+	Highlights []Highlight
+}
+
 // Highlight is a rewritten highlight. Source is the index of the original
-// highlight in the same experience of the ResumeVersion — a positional
+// highlight in the same experience or project of the ResumeVersion — a positional
 // reference is safe because a ResumeVersion never changes.
 type Highlight struct {
 	Text   string

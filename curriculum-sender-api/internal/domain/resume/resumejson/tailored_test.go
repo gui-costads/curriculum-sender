@@ -21,6 +21,7 @@ const tailoredDoc = `{
     "company": "Acme", "role": "Developer", "startDate": "2022-03", "endDate": null,
     "highlights": [{"text": "Built the billing API in Go", "source": 1}, {"text": "Cut latency by 30%", "source": 0}]
   }],
+  "projects": [{"name": "Engine", "url": "https://github.com/ana/engine", "highlights": [{"text": "Wrote it in Go", "source": 2}]}],
   "education": [{"institution": "UFPE", "degree": "BSc", "startDate": "2016-02", "endDate": "2020-12"}],
   "certifications": [{"name": "CKA", "issuer": "CNCF", "date": "2023-05"}],
   "languages": [{"name": "English", "level": "Fluent"}]
@@ -56,6 +57,10 @@ func TestUnmarshalTailored_FullDocument(t *testing.T) {
 				{Text: "Built the billing API in Go", Source: 1},
 				{Text: "Cut latency by 30%", Source: 0},
 			},
+		}},
+		Projects: []tailoring.Project{{
+			Name: "Engine", URL: "https://github.com/ana/engine",
+			Highlights: []tailoring.Highlight{{Text: "Wrote it in Go", Source: 2}},
 		}},
 		Education: []resume.Education{{
 			Institution: "UFPE", Degree: "BSc",
@@ -103,7 +108,7 @@ func TestMarshalTailored_ShapesForClients(t *testing.T) {
 	if err := json.Unmarshal(data, &doc); err != nil {
 		t.Fatal(err)
 	}
-	for _, list := range []string{"skills", "education", "certifications", "languages"} {
+	for _, list := range []string{"skills", "projects", "education", "certifications", "languages"} {
 		if v, ok := doc[list].([]any); !ok || len(v) != 0 {
 			t.Errorf("%s = %#v, want []", list, doc[list])
 		}
@@ -144,5 +149,28 @@ func TestUnmarshalTailored_Errors(t *testing.T) {
 				t.Errorf("err = %q, want it to mention %q", err, tt.inMsg)
 			}
 		})
+	}
+}
+
+func TestUnmarshalTailored_ProjectHighlightNeedsSource(t *testing.T) {
+	_, err := UnmarshalTailored([]byte(`{"projects": [{"name": "Engine", "highlights": [{"text": "x"}]}]}`))
+	if !errors.Is(err, ErrInvalidJSON) || !strings.Contains(err.Error(), "projects[0].highlights[0].source") {
+		t.Errorf("err = %v, want the missing source of the project highlight", err)
+	}
+}
+
+func TestSourceJSON_RoundTrip(t *testing.T) {
+	for want, ref := range map[string]tailoring.HighlightRef{
+		`{"experience":0,"highlight":2}`: {Entry: 0, Highlight: 2}, // as letters were stored before projects
+		`{"project":1,"highlight":0}`:    {Section: tailoring.InProjects, Entry: 1},
+	} {
+		data, err := json.Marshal(NewSource(ref))
+		if err != nil || string(data) != want {
+			t.Errorf("got %s, %v; want %s", data, err, want)
+		}
+		var back SourceJSON
+		if err := json.Unmarshal(data, &back); err != nil || back.Ref() != ref {
+			t.Errorf("%s read back as %+v, %v", data, back.Ref(), err)
+		}
 	}
 }

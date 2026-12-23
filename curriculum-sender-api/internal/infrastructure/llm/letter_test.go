@@ -15,7 +15,7 @@ import (
 
 const validLetter = `{"jobLanguage": "en", "resumeLanguage": "en", "paragraphs": [
   {"text": "I am applying for the Go Developer position at Example.", "sources": []},
-  {"text": "At Acme I built the billing API in Go.", "sources": [{"experience": 0, "highlight": 0}]}]}`
+  {"text": "At Acme I built the billing API in Go.", "sources": [{"section": "experiences", "entry": 0, "highlight": 0}]}]}`
 
 func TestWriteCoverLetter_SendsTheLetterRequest(t *testing.T) {
 	api := &fakeAPI{text: validLetter, stopReason: "end_turn"}

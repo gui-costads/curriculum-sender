@@ -91,7 +91,7 @@ func honestLetter(cost int64) tailoring.LetterResult {
 	return tailoring.LetterResult{
 		Paragraphs: []tailoring.Paragraph{
 			{Text: "I am applying for the Go Developer position at Example Inc."},
-			{Text: "At Acme I built the billing API in Go.", Sources: []tailoring.HighlightRef{{Experience: 0, Highlight: 0}}},
+			{Text: "At Acme I built the billing API in Go.", Sources: []tailoring.HighlightRef{{Entry: 0, Highlight: 0}}},
 		},
 		JobLanguage: "en", ResumeLanguage: "en",
 		Usage: usage.Usage{Model: "claude-haiku-5-5", InputTokens: 1000, OutputTokens: 300, CostMicroUSD: cost, CostKnown: true},

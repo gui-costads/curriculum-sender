@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume/resumejson"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/tailoring"
 )
 
@@ -26,13 +27,8 @@ type letterResponse struct {
 }
 
 type paragraphResponse struct {
-	Text    string           `json:"text"`
-	Sources []sourceResponse `json:"sources"` // never null
-}
-
-type sourceResponse struct {
-	Experience int `json:"experience"`
-	Highlight  int `json:"highlight"`
+	Text    string                  `json:"text"`
+	Sources []resumejson.SourceJSON `json:"sources"` // never null
 }
 
 // post writes a new cover letter. The request carries no data, but it must
@@ -56,9 +52,9 @@ func toLetterResponse(c tailoring.CoverLetter) *letterResponse {
 	ps := c.Paragraphs()
 	out := &letterResponse{ID: string(c.ID()), CreatedAt: c.CreatedAt(), Paragraphs: make([]paragraphResponse, len(ps))}
 	for i, p := range ps {
-		sources := make([]sourceResponse, len(p.Sources))
+		sources := make([]resumejson.SourceJSON, len(p.Sources))
 		for j, s := range p.Sources {
-			sources[j] = sourceResponse(s)
+			sources[j] = resumejson.NewSource(s)
 		}
 		out.Paragraphs[i] = paragraphResponse{Text: p.Text, Sources: sources}
 	}

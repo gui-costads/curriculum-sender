@@ -22,7 +22,7 @@ func letter() []Paragraph {
 	return []Paragraph{
 		{Text: "I am applying for the Kotlin Backend Developer position at Example. I have been a backend developer since 2019."},
 		{Text: "At Analytical Engines I built a Go payment API serving 1,200 requests per second and cut report time by 40% with PostgreSQL views.",
-			Sources: []HighlightRef{{Experience: 0, Highlight: 0}, {Experience: 0, Highlight: 1}}},
+			Sources: []HighlightRef{{Entry: 0, Highlight: 0}, {Entry: 0, Highlight: 1}}},
 		{Text: "I would be glad to bring this experience to Example."},
 	}
 }
@@ -41,7 +41,7 @@ func TestDetectLetterFabrication_Violations(t *testing.T) {
 		where  string
 	}{
 		{"number not in the cited highlights", func(p []Paragraph) []Paragraph {
-			p[1] = Paragraph{Text: "I mentored 3 developers and cut report time by 40%.", Sources: []HighlightRef{{0, 2}}}
+			p[1] = Paragraph{Text: "I mentored 3 developers and cut report time by 40%.", Sources: []HighlightRef{{Entry: 0, Highlight: 2}}}
 			return p
 		}, ErrNumberNotInSource, "paragraphs[1]"},
 		{"number with no source at all", func(p []Paragraph) []Paragraph {
@@ -49,11 +49,11 @@ func TestDetectLetterFabrication_Violations(t *testing.T) {
 			return p
 		}, ErrNumberNotInSource, "paragraphs[0]"},
 		{"experience that does not exist", func(p []Paragraph) []Paragraph {
-			p[1].Sources = []HighlightRef{{Experience: 5, Highlight: 0}}
+			p[1].Sources = []HighlightRef{{Entry: 5, Highlight: 0}}
 			return p
 		}, ErrHighlightWithoutSource, "paragraphs[1].sources[0]"},
 		{"highlight that does not exist", func(p []Paragraph) []Paragraph {
-			p[1].Sources = append(p[1].Sources, HighlightRef{Experience: 1, Highlight: 9})
+			p[1].Sources = append(p[1].Sources, HighlightRef{Entry: 1, Highlight: 9})
 			return p
 		}, ErrHighlightWithoutSource, "paragraphs[1].sources[2]"},
 		{"link from the job", func(p []Paragraph) []Paragraph {
@@ -111,7 +111,7 @@ func TestDetectLetterFabrication_TitleAndCompanyOnlyAsWholePhrases(t *testing.T)
 func TestDetectLetterFabrication_ReportsEveryViolation(t *testing.T) {
 	p := letter()
 	p[0].Text = "I have 7 years with Kotlin." // number + term
-	p[1].Sources = []HighlightRef{{Experience: 9, Highlight: 0}}
+	p[1].Sources = []HighlightRef{{Entry: 9, Highlight: 0}}
 	err := DetectLetterFabrication(base(t), letterJob, "Backend Developer", "Example", p, SameLanguage)
 	for _, kind := range []error{ErrNumberNotInSource, ErrTermNotInResume, ErrHighlightWithoutSource} {
 		if !errors.Is(err, kind) {

@@ -2,7 +2,9 @@ package resume
 
 import (
 	"errors"
+	"strings"
 	"testing"
+	"time"
 )
 
 func mustYM(t *testing.T, s string) YearMonth {
@@ -138,5 +140,36 @@ func TestResume_Validate_ReportsAllViolationsAtOnce(t *testing.T) {
 		if !errors.Is(err, want) {
 			t.Errorf("Validate() error = %v, want it to include %v", err, want)
 		}
+	}
+}
+
+func TestValidate_ProjectNeedsAName(t *testing.T) {
+	r := Resume{
+		Name:      "Ada",
+		Education: []Education{{Institution: "USP", Degree: "BSc"}},
+		Projects:  []Project{{Name: "Engine"}, {Name: " ", Highlights: []string{"x"}}},
+	}
+	if err := r.Validate(); !errors.Is(err, ErrProjectNameRequired) || !strings.Contains(err.Error(), "project 1") {
+		t.Errorf("err = %v, want ErrProjectNameRequired for project 1", err)
+	}
+	r.Projects = r.Projects[:1]
+	if err := r.Validate(); err != nil {
+		t.Errorf("a project with only a name should be valid: %v", err)
+	}
+}
+
+func TestVersion_DoesNotShareProjects(t *testing.T) {
+	r := Resume{
+		Name:      "Ada",
+		Education: []Education{{Institution: "USP", Degree: "BSc"}},
+		Projects:  []Project{{Name: "Engine", Highlights: []string{"Built it"}}},
+	}
+	v, err := FirstVersion(r, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Projects[0].Highlights[0] = "changed"
+	if got := v.Content().Projects[0].Highlights[0]; got != "Built it" {
+		t.Errorf("the version changed with the original: %q", got)
 	}
 }

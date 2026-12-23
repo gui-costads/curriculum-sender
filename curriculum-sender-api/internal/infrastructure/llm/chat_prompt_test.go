@@ -39,7 +39,7 @@ func sampleExplainRequest(t *testing.T) tailoring.ExplainRequest {
 
 func TestChatContext_HasEverythingTheAnswerMayUse(t *testing.T) {
 	req := sampleExplainRequest(t)
-	req.Letter = []tailoring.Paragraph{{Text: "At Acme I built the billing API.", Sources: []tailoring.HighlightRef{{Experience: 0, Highlight: 0}}}}
+	req.Letter = []tailoring.Paragraph{{Text: "At Acme I built the billing API.", Sources: []tailoring.HighlightRef{{Entry: 0, Highlight: 0}}}}
 
 	ctx, err := chatContext(req)
 	if err != nil {

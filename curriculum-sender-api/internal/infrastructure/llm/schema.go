@@ -100,6 +100,11 @@ func resumeSchema(highlight schema) schema {
 			f("endDate", schema{"anyOf": []schema{str, null}}), // null = current job
 			f("highlights", arr(highlight)),
 		))),
+		f("projects", arr(obj(
+			f("name", str),
+			f("url", str),
+			f("highlights", arr(highlight)),
+		))),
 		f("education", arr(obj(
 			f("institution", str),
 			f("degree", str),

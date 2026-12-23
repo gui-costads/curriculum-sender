@@ -24,12 +24,13 @@ How to fill the fields:
 - "headline" and "summary": only if the files have them; otherwise empty strings.
 - "skills": every skill listed in the files, spelled as written, without duplicates.
 - "experiences": one entry per job, most recent first. Each highlight is one achievement or responsibility, as written.
+- "projects": personal, academic or open source projects the files present as projects, outside any job: name, link ("url", empty string when absent) and highlights as written. What was done in a job stays in that job's highlights.
 - Dates use "YYYY-MM". If only the year is written, use January for start dates and December for end dates. An experience's "endDate" is null only when the file says it is the current job (for example "present", "atual", "até o momento"). If a date is not written at all, use an empty string.
 - "languages": name and level as written.
 - Contact details (email, phone, location, links) as written; empty strings when absent.
 
 With several files:
-- Include every experience, education, certification, language and skill found in any file.
+- Include every experience, project, education, certification, language and skill found in any file.
 - The same job in more than one file (same company and period) becomes a single experience containing all of its distinct highlights from every file; keep highlights written in different languages, since the person may apply to jobs in either.
 - When files disagree on a fact (a date, a role), use the value from the most recent-looking file.`
 

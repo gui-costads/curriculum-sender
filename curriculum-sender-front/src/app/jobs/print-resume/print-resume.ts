@@ -15,6 +15,7 @@ const labels = {
   pt: {
     summary: 'Resumo',
     experience: 'Experiência',
+    projects: 'Projetos',
     education: 'Formação',
     skills: 'Competências',
     certifications: 'Certificações',
@@ -24,6 +25,7 @@ const labels = {
   en: {
     summary: 'Summary',
     experience: 'Experience',
+    projects: 'Projects',
     education: 'Education',
     skills: 'Skills',
     certifications: 'Certifications',

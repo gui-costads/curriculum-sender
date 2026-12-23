@@ -25,6 +25,7 @@ const original: Resume = {
       highlights: ['Wrote tests'],
     },
   ],
+  projects: [],
   education: [],
   certifications: [],
   languages: [],
@@ -42,6 +43,7 @@ const tailored: TailoredContent = {
     },
     { ...original.experiences[1], highlights: [] },
   ],
+  projects: [],
 };
 
 describe('compareExperiences', () => {

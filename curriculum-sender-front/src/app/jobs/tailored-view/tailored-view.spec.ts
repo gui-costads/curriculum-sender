@@ -19,6 +19,13 @@ const original: Resume = {
       highlights: ['Built the API', 'Cut costs by 40%'],
     },
   ],
+  projects: [
+    {
+      name: 'Engine',
+      url: 'https://github.com/ada/engine',
+      highlights: ['Wrote it in Go', 'Tested it'],
+    },
+  ],
   education: [{ institution: 'USP', degree: 'BSc', startDate: '2016-01', endDate: '2020-12' }],
   certifications: [],
   languages: [{ name: 'English', level: 'Fluent' }],
@@ -31,6 +38,9 @@ const tailored: TailoredContent = {
   skills: ['Go', 'SQL'],
   experiences: [
     { ...original.experiences[0], highlights: [{ text: 'Reduced costs by 40%', source: 1 }] },
+  ],
+  projects: [
+    { ...original.projects[0], highlights: [{ text: 'Covered it with tests', source: 1 }] },
   ],
 };
 
@@ -63,6 +73,16 @@ describe('TailoredView', () => {
     const pair = exp.querySelector('.highlight')!;
     expect(pair.querySelector('.rewritten')?.textContent).toContain('Reduced costs by 40%');
     expect(pair.querySelector('.original')?.textContent).toContain('Cut costs by 40%');
+  });
+
+  it('shows each project with its link and each highlight next to its original', async () => {
+    const page = await render({ tailored, original });
+
+    const project = page.querySelector('.project')!;
+    expect(project.textContent).toContain('Engine');
+    expect(project.querySelector('a')?.getAttribute('href')).toBe('https://github.com/ada/engine');
+    expect(project.querySelector('.rewritten')?.textContent).toContain('Covered it with tests');
+    expect(project.querySelector('.original')?.textContent).toContain('Tested it');
   });
 
   // What the rewrite changed, word by word: added words in the rewritten text,

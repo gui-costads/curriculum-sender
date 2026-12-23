@@ -16,6 +16,7 @@ export function emptyResume(): EditableResume {
     contact: { email: '', phone: '', location: '', links: [] },
     skills: [],
     experiences: [],
+    projects: [],
     education: [],
     certifications: [],
     languages: [],
@@ -59,6 +60,11 @@ export function fromEditable(r: EditableResume): Resume {
       startDate: t(e.startDate),
       endDate: t(e.endDate) || null,
       highlights: e.highlights.map(t).filter(notBlank),
+    })),
+    projects: r.projects.map((p) => ({
+      name: t(p.name),
+      url: t(p.url),
+      highlights: p.highlights.map(t).filter(notBlank),
     })),
     education: r.education.map((e) => ({
       institution: t(e.institution),

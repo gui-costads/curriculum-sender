@@ -41,29 +41,8 @@
         </div>
       </div>
 
-      <p class="sub">Conquistas e responsabilidades</p>
-      <ol class="highlights">
-        @for (h of exp.highlights; track $index; let j = $index) {
-          <li class="highlight row">
-            <textarea
-              rows="3"
-              [attr.aria-label]="'Conquista ' + (j + 1)"
-              [formField]="h"
-            ></textarea>
-            <button
-              type="button"
-              class="remove-highlight btn-quiet btn-danger"
-              (click)="removeHighlight(exp, j)"
-            >
-              Remover
-            </button>
-          </li>
-        }
-      </ol>
+      <app-highlight-fields [highlights]="exp.highlights" />
       <div class="item-actions">
-        <button type="button" class="add-highlight btn-quiet" (click)="addHighlight(exp)">
-          + Conquista
-        </button>
         <button type="button" class="remove-experience btn-quiet btn-danger" (click)="remove(i)">
           Remover experiência
         </button>

@@ -1,4 +1,4 @@
-import { Experience, Resume, TailoredContent, TailoredHighlight } from '../api/api.models';
+import { Experience, Project, Resume, TailoredContent, TailoredHighlight } from '../api/api.models';
 
 export interface ComparedHighlight {
   text: string;
@@ -10,6 +10,14 @@ export interface ComparedExperience {
   experience: Experience<TailoredHighlight>;
   highlights: ComparedHighlight[];
 }
+
+export interface ComparedProject {
+  project: Project<TailoredHighlight>;
+  highlights: ComparedHighlight[];
+}
+
+const pair = (highlights: TailoredHighlight[], original: string[] | undefined) =>
+  highlights.map((h) => ({ text: h.text, original: original?.[h.source] ?? null }));
 
 /**
  * Puts each rewritten highlight next to its source, so the Owner can check
@@ -23,10 +31,18 @@ export function compareExperiences(
 ): ComparedExperience[] {
   return tailored.experiences.map((experience, i) => ({
     experience,
-    highlights: experience.highlights.map((h) => ({
-      text: h.text,
-      original: original?.experiences[i]?.highlights[h.source] ?? null,
-    })),
+    highlights: pair(experience.highlights, original?.experiences[i]?.highlights),
+  }));
+}
+
+/** The same for projects, which also keep their order. */
+export function compareProjects(
+  tailored: TailoredContent,
+  original: Resume | undefined,
+): ComparedProject[] {
+  return tailored.projects.map((project, i) => ({
+    project,
+    highlights: pair(project.highlights, original?.projects[i]?.highlights),
   }));
 }
 

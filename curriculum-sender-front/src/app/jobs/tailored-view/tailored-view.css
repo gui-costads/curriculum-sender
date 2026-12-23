@@ -74,11 +74,13 @@ h4 {
   color: var(--ink-soft);
 }
 
-.experience {
+.experience,
+.project {
   margin-bottom: var(--space-4);
 }
 
-.experience header {
+.experience header,
+.project header {
   margin-bottom: var(--space-2);
 }
 

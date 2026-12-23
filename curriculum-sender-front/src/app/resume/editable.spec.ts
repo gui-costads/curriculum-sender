@@ -22,6 +22,7 @@ const saved: Resume = {
     },
     { company: 'Beta', role: 'Intern', startDate: '2020-01', endDate: '2021-12', highlights: [] },
   ],
+  projects: [{ name: 'Engine', url: 'https://github.com/ada/engine', highlights: ['Wrote it'] }],
   education: [{ institution: 'USP', degree: 'BSc', startDate: '2016-01', endDate: '2020-12' }],
   certifications: [{ name: 'CKA', issuer: 'CNCF', date: '2023-05' }],
   languages: [{ name: 'English', level: 'Fluent' }],
@@ -115,5 +116,17 @@ describe('sameResume', () => {
     edited.skills = [...edited.skills, 'Rust'];
 
     expect(sameResume(edited, base())).toBe(false);
+  });
+});
+
+describe('projects in the editor', () => {
+  it('trims projects and drops their blank highlights', () => {
+    const editable: EditableResume = {
+      ...toEditable(saved),
+      projects: [{ name: ' Engine ', url: ' ', highlights: ['Wrote it ', ' '] }],
+    };
+    expect(fromEditable(editable).projects).toEqual([
+      { name: 'Engine', url: '', highlights: ['Wrote it'] },
+    ]);
   });
 });

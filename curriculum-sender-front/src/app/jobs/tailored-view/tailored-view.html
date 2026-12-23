@@ -31,37 +31,30 @@
           <strong>{{ item.experience.role }}</strong> · {{ item.experience.company }}
           <span class="when">{{ period(item.experience.startDate, item.experience.endDate) }}</span>
         </header>
-        <ul class="highlights">
-          @for (h of item.highlights; track $index) {
-            <li class="highlight">
-              @if (h.diff; as diff) {
-                <!-- Each piece is its own element and carries its own spaces:
-                     Angular drops the whitespace-only text between elements. -->
-                <p class="rewritten">
-                  @for (s of diff.rewritten; track $index) {
-                    @if (s.changed) {
-                      <ins>{{ s.text }}</ins>
-                    } @else {
-                      <span>{{ s.text }}</span>
-                    }
-                  }
-                </p>
-                <p class="original">
-                  <span class="label">Original: </span>
-                  @for (s of diff.original; track $index) {
-                    @if (s.changed) {
-                      <del>{{ s.text }}</del>
-                    } @else {
-                      <span>{{ s.text }}</span>
-                    }
-                  }
-                </p>
-              } @else {
-                <p class="rewritten">{{ h.text }}</p>
-              }
-            </li>
+        <ng-container
+          [ngTemplateOutlet]="pairs"
+          [ngTemplateOutletContext]="{ $implicit: item.highlights }"
+        />
+      </article>
+    }
+  </section>
+}
+
+@if (projects().length) {
+  <section>
+    <h4>Projetos</h4>
+    @for (item of projects(); track $index) {
+      <article class="project">
+        <header>
+          <strong>{{ item.project.name }}</strong>
+          @if (item.project.url) {
+            · <app-external-link [url]="item.project.url" />
           }
-        </ul>
+        </header>
+        <ng-container
+          [ngTemplateOutlet]="pairs"
+          [ngTemplateOutletContext]="{ $implicit: item.highlights }"
+        />
       </article>
     }
   </section>
@@ -104,3 +97,38 @@
     </ul>
   </section>
 }
+
+<!-- The same comparison for experiences and projects. -->
+<ng-template #pairs let-highlights>
+  <ul class="highlights">
+    @for (h of asHighlights(highlights); track $index) {
+      <li class="highlight">
+        @if (h.diff; as diff) {
+          <!-- Each piece is its own element and carries its own spaces:
+                     Angular drops the whitespace-only text between elements. -->
+          <p class="rewritten">
+            @for (s of diff.rewritten; track $index) {
+              @if (s.changed) {
+                <ins>{{ s.text }}</ins>
+              } @else {
+                <span>{{ s.text }}</span>
+              }
+            }
+          </p>
+          <p class="original">
+            <span class="label">Original: </span>
+            @for (s of diff.original; track $index) {
+              @if (s.changed) {
+                <del>{{ s.text }}</del>
+              } @else {
+                <span>{{ s.text }}</span>
+              }
+            }
+          </p>
+        } @else {
+          <p class="rewritten">{{ h.text }}</p>
+        }
+      </li>
+    }
+  </ul>
+</ng-template>

@@ -84,6 +84,30 @@
       </section>
     }
 
+    @if (r.projects.length) {
+      <section>
+        <h2>{{ text().projects }}</h2>
+        @for (p of r.projects; track $index) {
+          <div class="entry project">
+            <p class="entry-title">
+              <strong>{{ p.name }}</strong>
+              @let projectUrl = httpUrl(p.url);
+              @if (projectUrl) {
+                <a [href]="projectUrl" target="_blank" rel="noopener noreferrer">{{ p.url }}</a>
+              }
+            </p>
+            @if (p.highlights.length) {
+              <ul>
+                @for (h of p.highlights; track $index) {
+                  <li>{{ h.text }}</li>
+                }
+              </ul>
+            }
+          </div>
+        }
+      </section>
+    }
+
     @if (r.education.length) {
       <section>
         <h2>{{ text().education }}</h2>

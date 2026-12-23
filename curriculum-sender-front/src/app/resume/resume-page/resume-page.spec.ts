@@ -20,6 +20,7 @@ const saved: Resume = {
       highlights: ['Built the API'],
     },
   ],
+  projects: [],
   education: [],
   certifications: [],
   languages: [],
@@ -198,6 +199,29 @@ describe('ResumePage', () => {
       endDate: '2021-12',
       highlights: [],
     });
+  });
+
+  it('adds a project and saves it', async () => {
+    const api = new FakeApi();
+    const { one, all, type, click, save } = await render(api);
+
+    await click('button.add-project');
+    await type(one('.project [data-field="url"]'), 'javascript:alert(1)');
+    await save();
+    expect(api.saved).toHaveLength(0); // a name is missing and the link is not http(s)
+
+    await type(one('.project [data-field="name"]'), 'Curriculum Sender');
+    await type(one('.project [data-field="url"]'), 'https://github.com/ada/cs');
+    await type(all('.project .highlight textarea')[0], 'Built with Claude Code');
+    await save();
+
+    expect(api.saved[0].projects).toEqual([
+      {
+        name: 'Curriculum Sender',
+        url: 'https://github.com/ada/cs',
+        highlights: ['Built with Claude Code'],
+      },
+    ]);
   });
 
   it('points to the fields to fix and does not save', async () => {

@@ -25,6 +25,13 @@ export interface Experience<H = string> {
   highlights: H[];
 }
 
+/** Something built outside the listed jobs; url may be "". */
+export interface Project<H = string> {
+  name: string;
+  url: string;
+  highlights: H[];
+}
+
 export interface Education {
   institution: string;
   degree: string;
@@ -51,6 +58,7 @@ export interface Resume<H = string> {
   contact: Contact;
   skills: string[];
   experiences: Experience<H>[];
+  projects: Project<H>[];
   education: Education[];
   certifications: Certification[];
   languages: Language[];
@@ -106,7 +114,8 @@ export interface CoverLetter {
 
 export interface LetterParagraph {
   text: string;
-  sources: { experience: number; highlight: number }[];
+  /** Each one has either an experience or a project index. */
+  sources: { experience?: number; project?: number; highlight: number }[];
 }
 
 /**

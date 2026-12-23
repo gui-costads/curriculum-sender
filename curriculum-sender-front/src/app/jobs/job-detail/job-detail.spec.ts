@@ -32,6 +32,7 @@ const base = (summary: string): Resume => ({
       highlights: [`original of ${summary}`],
     },
   ],
+  projects: [],
   education: [],
   certifications: [],
   languages: [],
@@ -47,6 +48,7 @@ const tailoredFrom = (summary: string): TailoredContent => ({
       highlights: [{ text: `rewritten ${summary}`, source: 0 }],
     },
   ],
+  projects: [],
 });
 
 const detail: JobPostingDetail = {

@@ -1,7 +1,15 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import { Resume, TailoredContent } from '../../api/api.models';
-import { compareExperiences, period } from '../compare';
+import { ExternalLink } from '../../shared/ui/external-link';
+import { ComparedHighlight, compareExperiences, compareProjects, period } from '../compare';
 import { wordDiff } from '../word-diff';
+
+const withDiff = (highlights: ComparedHighlight[]) =>
+  highlights.map((h) => ({
+    ...h,
+    diff: h.original === null ? null : wordDiff(h.original, h.text),
+  }));
 
 /**
  * Shows a TailoredResume with each rewritten highlight next to the original.
@@ -10,6 +18,7 @@ import { wordDiff } from '../word-diff';
  */
 @Component({
   selector: 'app-tailored-view',
+  imports: [NgTemplateOutlet, ExternalLink],
   templateUrl: './tailored-view.html',
   styleUrl: './tailored-view.css',
 })
@@ -24,11 +33,16 @@ export class TailoredView {
   protected readonly experiences = computed(() =>
     compareExperiences(this.tailored(), this.original()).map((e) => ({
       ...e,
-      highlights: e.highlights.map((h) => ({
-        ...h,
-        diff: h.original === null ? null : wordDiff(h.original, h.text),
-      })),
+      highlights: withDiff(e.highlights),
     })),
   );
+  protected readonly projects = computed(() =>
+    compareProjects(this.tailored(), this.original()).map((p) => ({
+      ...p,
+      highlights: withDiff(p.highlights),
+    })),
+  );
+  // A template's context has no type; this gives it back.
+  protected readonly asHighlights = (list: ReturnType<typeof withDiff>) => list;
   protected readonly period = period;
 }

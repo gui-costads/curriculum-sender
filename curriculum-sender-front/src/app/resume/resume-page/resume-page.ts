@@ -11,6 +11,7 @@ import { ProblemBox } from '../../shared/ui/problem-box';
 import { HasUnsavedChanges } from '../../shared/unsaved-changes';
 import { describeUsage } from '../../shared/usage';
 import { EditableResume, emptyResume, fromEditable, sameResume, toEditable } from '../editable';
+import { ProjectFields } from '../editor/project-fields';
 import { CertificationFields } from '../editor/certification-fields';
 import { EducationFields } from '../editor/education-fields';
 import { ExperienceFields } from '../editor/experience-fields';
@@ -54,6 +55,7 @@ interface Problem {
     ExperienceFields,
     EducationFields,
     CertificationFields,
+    ProjectFields,
     LanguageFields,
   ],
   templateUrl: './resume-page.html',

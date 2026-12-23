@@ -1,5 +1,7 @@
 {
   "permissions": {
+    "blockReadsOutsideWorkingDirectories": true,
+    "blockWritesOutsideWorkingDirectories": true,
     "deny": [
       "Read(**/.env)",
       "Read(**/.env.*.local)",

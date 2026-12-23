@@ -15,8 +15,9 @@ import (
 
 // The chat explains a TailoredResume: the Owner asks why something changed
 // and the LLM answers comparing it with the ResumeVersion, the job and the
-// cover letter. It changes nothing and nothing it says is saved — only what
-// each answer cost. The conversation lives in the Owner's page and comes
+// cover letter. The Owner may also tell a fact the resume lacks, and the
+// answer then brings Suggestions to add to it. The chat itself changes
+// nothing and nothing it says is saved — only what each answer cost. The conversation lives in the Owner's page and comes
 // whole with each question, so the API keeps no state.
 
 // ChatRole says who wrote a message. Only these two: a "system" message
@@ -96,8 +97,11 @@ type ExplainRequest struct {
 }
 
 type Answer struct {
-	Text  string
-	Usage usage.Usage
+	Text string
+	// Proposal is what the LLM would add to the base resume, as it came;
+	// ReviewProposal turns it into what the Owner sees.
+	Proposal Proposal
+	Usage    usage.Usage
 }
 
 // Explainer is the port the chat needs (implemented with Claude).

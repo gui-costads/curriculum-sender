@@ -50,6 +50,21 @@ func (s *ResumeService) SaveResume(ctx context.Context, content resume.Resume) (
 	return v, nil
 }
 
+// AddToResume appends facts the Owner confirmed to the active Version, as a
+// new Version. It starts from the active one, not from the one a chat was
+// about, so nothing edited meanwhile is lost.
+func (s *ResumeService) AddToResume(ctx context.Context, a resume.Additions) (resume.Version, error) {
+	latest, err := s.repo.Latest(ctx)
+	if err != nil {
+		return resume.Version{}, err
+	}
+	content, err := a.ApplyTo(latest.Content())
+	if err != nil {
+		return resume.Version{}, err
+	}
+	return s.SaveResume(ctx, content)
+}
+
 // GetResume returns the active Version, or resume.ErrNotFound.
 func (s *ResumeService) GetResume(ctx context.Context) (resume.Version, error) {
 	return s.repo.Latest(ctx)

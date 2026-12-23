@@ -14,13 +14,13 @@ import (
 )
 
 func TestExplain_SendsTheConversationInTurns(t *testing.T) {
-	api := &fakeAPI{text: "A carta usa o highlight 0 da Acme.", stopReason: "end_turn"}
+	api := &fakeAPI{text: `{"answer":"A carta usa o highlight 0 da Acme.","skills":["Claude Code"],"highlights":[]}`, stopReason: "end_turn"}
 	got, err := api.start(t).Explain(context.Background(), sampleExplainRequest(t))
 	if err != nil {
 		t.Fatalf("Explain: %v", err)
 	}
-	if got.Text != "A carta usa o highlight 0 da Acme." {
-		t.Errorf("answer = %q", got.Text)
+	if got.Text != "A carta usa o highlight 0 da Acme." || len(got.Proposal.Skills) != 1 {
+		t.Errorf("answer = %+v", got)
 	}
 	if want := (usage.Usage{Model: "claude-opus-5-5", InputTokens: 10, OutputTokens: 20, CostMicroUSD: 440, CostKnown: true}); got.Usage != want {
 		t.Errorf("usage = %+v, want %+v", got.Usage, want)
@@ -45,8 +45,8 @@ func TestExplain_SendsTheConversationInTurns(t *testing.T) {
 	if len(first) != 2 || !strings.Contains(first[0].Text, "<tailored_resume>") || first[1].Text != "Por que mudou?" {
 		t.Errorf("first turn = %+v", first)
 	}
-	if _, ok := sent.OutputConfig["format"]; ok || sent.OutputConfig["effort"] != "medium" {
-		t.Errorf("output_config = %v, want plain text at medium effort", sent.OutputConfig)
+	if _, ok := sent.OutputConfig["format"]; !ok || sent.OutputConfig["effort"] != "medium" {
+		t.Errorf("output_config = %v, want the chat schema at medium effort", sent.OutputConfig)
 	}
 }
 

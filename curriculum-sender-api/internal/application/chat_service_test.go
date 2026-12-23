@@ -101,6 +101,20 @@ func TestAsk_AnswersFromTheTailoredResumeAndItsSources(t *testing.T) {
 	}
 }
 
+func TestAsk_ReviewsWhatClaudeProposes(t *testing.T) {
+	s := newChatSetup(t)
+	s.explainer.answer.Proposal = tailoring.Proposal{Skills: []string{"Claude Code", "Kubernetes"}}
+	msgs := []tailoring.ChatMessage{{Role: tailoring.RoleOwner, Text: "Uso o Claude Code para programar."}}
+
+	got, err := s.svc.Ask(context.Background(), string(s.posting.ID()), tailoredID, msgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Suggestions) != 2 || got.Suggestions[0].Unstated != nil || len(got.Suggestions[1].Unstated) != 1 {
+		t.Errorf("suggestions = %+v; want only Kubernetes marked as not stated", got.Suggestions)
+	}
+}
+
 func TestAsk_SendsTheLatestCoverLetter(t *testing.T) {
 	s := newChatSetup(t)
 	letter, err := tailoring.RestoreCoverLetter("6f1c3e1a-0000-4000-8000-0000000000e1", tailoredID,

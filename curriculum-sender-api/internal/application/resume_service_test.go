@@ -141,3 +141,35 @@ func TestGetResumeVersion(t *testing.T) {
 		}
 	}
 }
+
+// The new version starts from the active one, so an edit made after the
+// chat started is kept.
+func TestAddToResume_CreatesAVersionFromTheActiveOne(t *testing.T) {
+	svc, _ := newService()
+	ctx := context.Background()
+	_, _ = svc.SaveResume(ctx, sampleResume("Ada"))
+	_, _ = svc.SaveResume(ctx, sampleResume("Ada King"))
+
+	v, err := svc.AddToResume(ctx, resume.Additions{Skills: []string{"Claude Code"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := v.Content(); v.Number() != 3 || c.Name != "Ada King" || len(c.Skills) != 1 {
+		t.Errorf("got version %d %+v", v.Number(), c)
+	}
+}
+
+func TestAddToResume_NothingNewSavesNothing(t *testing.T) {
+	svc, _ := newService()
+	ctx := context.Background()
+	if _, err := svc.AddToResume(ctx, resume.Additions{Skills: []string{"Go"}}); !errors.Is(err, resume.ErrNotFound) {
+		t.Errorf("without a resume: err = %v, want ErrNotFound", err)
+	}
+	_, _ = svc.SaveResume(ctx, sampleResume("Ada"))
+	if _, err := svc.AddToResume(ctx, resume.Additions{}); !errors.Is(err, resume.ErrNothingToAdd) {
+		t.Errorf("err = %v, want ErrNothingToAdd", err)
+	}
+	if v, _ := svc.GetResume(ctx); v.Number() != 1 {
+		t.Errorf("active version = %d, want 1", v.Number())
+	}
+}

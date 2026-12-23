@@ -42,6 +42,52 @@ func (h resumeHandlers) put(w http.ResponseWriter, r *http.Request) {
 	writeVersion(w, v)
 }
 
+// experienceRef names an experience in requests and responses.
+type experienceRef struct {
+	Company   string `json:"company"`
+	Role      string `json:"role"`
+	StartDate string `json:"startDate"`
+}
+
+// postAdditions serves POST /api/resume/additions: facts the Owner confirmed
+// become a new version. Sending only the additions, not the whole resume,
+// means an old page cannot overwrite what was edited since.
+func (h resumeHandlers) postAdditions(w http.ResponseWriter, r *http.Request) {
+	body, ok := readBody(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Skills     []string `json:"skills"`
+		Highlights []struct {
+			Text       string        `json:"text"`
+			Experience experienceRef `json:"experience"`
+		} `json:"highlights"`
+	}
+	if err := decodeStrict(body, &req); err != nil {
+		writeError(w, http.StatusBadRequest, `request body must be {"skills": ["..."], "highlights": [{"text": "...", "experience": {"company", "role", "startDate"}}]}`, []string{err.Error()})
+		return
+	}
+	a := resume.Additions{Skills: req.Skills}
+	for _, hl := range req.Highlights {
+		start, err := resume.ParseYearMonth(hl.Experience.StartDate)
+		if err != nil {
+			writeDomainError(w, err)
+			return
+		}
+		a.Highlights = append(a.Highlights, resume.AddedHighlight{
+			Experience: resume.ExperienceRef{Company: hl.Experience.Company, Role: hl.Experience.Role, Start: start},
+			Text:       hl.Text,
+		})
+	}
+	v, err := h.svc.AddToResume(r.Context(), a)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeVersion(w, v)
+}
+
 func (h resumeHandlers) get(w http.ResponseWriter, r *http.Request) {
 	v, err := h.svc.GetResume(r.Context())
 	if err != nil {

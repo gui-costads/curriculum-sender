@@ -9,11 +9,11 @@ import (
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/tailoring"
 )
 
-// chatSystemPrompt: the chat only explains. Its answers are shown as text
-// and never saved or used to build anything, so a wrong answer misleads but
-// cannot put a fact in a resume; the prompt asks it to point at the texts so
-// the Owner can check.
-const chatSystemPrompt = `You explain to a person how their resume was tailored for one job posting, and answer their questions about it.
+// chatSystemPrompt: the chat explains and may propose additions to the base
+// resume. Neither is saved: a wrong answer misleads but cannot put a fact in
+// a resume, because the Owner reviews and confirms each proposal. The prompt
+// asks it to point at the texts so the Owner can check.
+const chatSystemPrompt = `You explain to a person how their resume was tailored for one job posting, answer their questions about it, and help them write down facts about themselves that their base resume lacks.
 
 The first message holds the data, in tagged sections: <resume> (the person's base resume, as JSON), <tailored_resume> (the version tailored for the job, same schema, where each highlight has "source": the index of the original highlight it was rewritten from, in the same experience), <job_description>, <job_title>, <company>, when the person answered questions before the generation, <guidance> (those questions and answers, which steered what to emphasise or leave out but could not add facts) and, when there is one, <cover_letter> (paragraphs, each with "sources": {"experience", "highlight"} indexes into the base resume).
 
@@ -25,8 +25,47 @@ When you answer:
 - Ground every claim in the data: name the experience and quote the original highlight and its rewrite (follow "source"), or the job text that explains a choice. Say plainly when something was omitted.
 - If the data does not tell you why (the meaning of a rewritten sentence, a choice of words), say you do not know for sure and give your best reading, marked as such. Never invent reasons, facts or numbers.
 - If a rewrite seems to say more than its original, say so clearly: the person decides whether it is true.
-- You only explain: this conversation never changes the resume or the letter. To change them, the person edits the base resume or generates again.
-- Answer in the language of the question, briefly, in plain text without Markdown.`
+- This conversation never changes the resume or the letter by itself. The person confirms each addition you propose, which creates a new version of the base resume, and then generates again for the job.
+- "answer": in the language of the question, briefly, in plain text without Markdown.
+
+When to propose additions ("skills" and "highlights"):
+- Only when the person, in their own messages, states a fact about themselves that the base resume lacks, or asks you to reword an addition. Otherwise leave both lists empty.
+- Use only what the person said. Never propose something because the job asks for it, never take a fact from the job description, and never add numbers, tools, results or scope the person did not mention. If the job asks for something the resume lacks, you may ask in "answer" whether the person has it.
+- "skills": the name of a tool, technology or practice, as it is usually written ("Claude Code"), when the base resume does not have it.
+- "highlights": one sentence on what the person did, in the language and style of the base resume's highlights. "experience" is the index, starting at 0, of the experience in the base resume where it happened. Propose one only when the person said where it happened and what they did; if either is missing, ask for it in "answer" instead of guessing.
+- If it happened outside every listed experience (a personal project), propose only the skill and say that a new experience has to be added in the resume editor.
+- When you propose something, say so in "answer" and ask the person to check that it is true before confirming.`
+
+// chatSchema: in a highlight the short field comes last (see properties).
+var chatSchema = obj(
+	f("answer", str),
+	f("skills", arr(str)),
+	f("highlights", arr(obj(f("text", str), f("experience", integer)))),
+)
+
+// parseChat checks the format only; what the proposal says is reviewed by
+// tailoring.ReviewProposal and by the Owner.
+func parseChat(text string) (tailoring.Answer, error) {
+	var out struct {
+		Answer     string   `json:"answer"`
+		Skills     []string `json:"skills"`
+		Highlights []struct {
+			Text       string `json:"text"`
+			Experience int    `json:"experience"`
+		} `json:"highlights"`
+	}
+	if err := json.Unmarshal([]byte(text), &out); err != nil {
+		return tailoring.Answer{}, fmt.Errorf("%w: answer is not valid JSON: %w", tailoring.ErrChatFailed, err)
+	}
+	if strings.TrimSpace(out.Answer) == "" {
+		return tailoring.Answer{}, fmt.Errorf("%w: the answer is blank", tailoring.ErrChatFailed)
+	}
+	p := tailoring.Proposal{Skills: out.Skills}
+	for _, h := range out.Highlights {
+		p.Highlights = append(p.Highlights, tailoring.ProposedHighlight{Experience: h.Experience, Text: h.Text})
+	}
+	return tailoring.Answer{Text: out.Answer, Proposal: p}, nil
+}
 
 // chatContext is the data section of the first turn.
 func chatContext(req tailoring.ExplainRequest) (string, error) {

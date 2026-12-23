@@ -201,3 +201,33 @@ func TestGetResumeVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestPostAdditions(t *testing.T) {
+	const path = "/api/resume/additions"
+	const highlight = `{"highlights":[{"text":"Used Claude Code","experience":{"company":"Analytical Engines","role":"Backend Developer","startDate":"%s"}}]}`
+	h := newTestRouter()
+	if rec := do(t, h, http.MethodPost, path, `{"skills":["Claude Code"]}`); rec.Code != http.StatusNotFound {
+		t.Errorf("no resume yet: got %d, want 404", rec.Code)
+	}
+	do(t, h, http.MethodPut, "/api/resume", validResumeBody)
+
+	rec := do(t, h, http.MethodPost, path, strings.Replace(highlight, "%s", "2022-01", 1))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
+	got := decode[versionBody](t, rec)
+	if got.Version != 2 || !strings.Contains(string(got.Resume), `["Built the API","Used Claude Code"]`) {
+		t.Errorf("got version %d %s", got.Version, got.Resume)
+	}
+
+	for body, want := range map[string]int{
+		`{"skill":["x"]}`: http.StatusBadRequest,
+		`{}`:              http.StatusUnprocessableEntity,
+		strings.Replace(highlight, "%s", "2021-01", 1): http.StatusUnprocessableEntity, // another experience
+		strings.Replace(highlight, "%s", "soon", 1):    http.StatusUnprocessableEntity,
+	} {
+		if rec := do(t, h, http.MethodPost, path, body); rec.Code != want {
+			t.Errorf("%s: got %d, want %d", body, rec.Code, want)
+		}
+	}
+}

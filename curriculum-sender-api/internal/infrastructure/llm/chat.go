@@ -32,12 +32,20 @@ func (c *Claude) Explain(ctx context.Context, req tailoring.ExplainRequest) (tai
 	text, spent, err := c.send(ctx, anthropic.BetaMessageNewParams{
 		System:   []anthropic.BetaTextBlockParam{{Text: chatSystemPrompt}},
 		Messages: msgs,
-		// Plain text; explaining asks for less reasoning than rewriting
-		// under strict rules (and costs less per question).
-		OutputConfig: anthropic.BetaOutputConfigParam{Effort: anthropic.BetaOutputConfigEffortMedium},
+		OutputConfig: anthropic.BetaOutputConfigParam{
+			// Explaining asks for less reasoning than rewriting under strict
+			// rules (and costs less per question).
+			Effort: anthropic.BetaOutputConfigEffortMedium,
+			Format: anthropic.BetaJSONOutputFormatParam{Schema: chatSchema},
+		},
 	}, tailoring.ErrChatFailed)
 	if err != nil {
 		return tailoring.Answer{}, err
 	}
-	return tailoring.Answer{Text: text, Usage: spent}, nil
+	answer, err := parseChat(text)
+	if err != nil {
+		return tailoring.Answer{}, err
+	}
+	answer.Usage = spent
+	return answer, nil
 }

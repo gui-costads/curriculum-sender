@@ -41,23 +41,30 @@ func NewChatService(
 	return &ChatService{jobs: jobs, tailored: tailored, resumes: resumes, letters: letters, explainer: explainer, usages: usages, now: now}
 }
 
+// ChatReply is the answer plus what the Owner may add to the base resume.
+type ChatReply struct {
+	Text        string
+	Suggestions []tailoring.Suggestion
+	Usage       usage.Usage
+}
+
 // Ask answers the last question of the conversation. The conversation is
 // checked first, so an invalid one costs nothing.
-func (s *ChatService) Ask(ctx context.Context, rawPostingID, rawTailoredID string, msgs []tailoring.ChatMessage) (tailoring.Answer, error) {
+func (s *ChatService) Ask(ctx context.Context, rawPostingID, rawTailoredID string, msgs []tailoring.ChatMessage) (ChatReply, error) {
 	if err := tailoring.ValidateChat(msgs); err != nil {
-		return tailoring.Answer{}, err
+		return ChatReply{}, err
 	}
 	posting, tr, err := findTailored(ctx, s.jobs, s.tailored, rawPostingID, rawTailoredID)
 	if err != nil {
-		return tailoring.Answer{}, err
+		return ChatReply{}, err
 	}
 	version, err := s.resumes.ByNumber(ctx, tr.ResumeVersion())
 	if err != nil {
-		return tailoring.Answer{}, fmt.Errorf("loading resume version %d: %w", tr.ResumeVersion(), err)
+		return ChatReply{}, fmt.Errorf("loading resume version %d: %w", tr.ResumeVersion(), err)
 	}
 	letters, err := s.letters.LatestByTailoredResumes(ctx, []tailoring.ID{tr.ID()})
 	if err != nil {
-		return tailoring.Answer{}, err
+		return ChatReply{}, err
 	}
 	req := tailoring.ExplainRequest{
 		Resume: version.Content(), Tailored: tr.Content(), Job: tr.JobDescription(),
@@ -68,10 +75,14 @@ func (s *ChatService) Ask(ctx context.Context, rawPostingID, rawTailoredID strin
 	}
 	answer, err := s.explainer.Explain(ctx, req)
 	if err != nil {
-		return tailoring.Answer{}, err
+		return ChatReply{}, err
 	}
 	if err := s.usages.SaveChat(ctx, answer.Usage, s.now()); err != nil {
 		slog.Warn("could not record the chat answer's usage", "error", err)
 	}
-	return answer, nil
+	return ChatReply{
+		Text:        answer.Text,
+		Suggestions: tailoring.ReviewProposal(req.Resume, msgs, answer.Proposal),
+		Usage:       answer.Usage,
+	}, nil
 }

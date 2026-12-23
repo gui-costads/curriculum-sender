@@ -1,0 +1,42 @@
+.additions {
+  max-inline-size: 70ch;
+  margin-block: var(--space-4);
+}
+
+.additions h4 {
+  margin: 0;
+}
+
+.additions > ul {
+  list-style: none;
+  padding: 0;
+  margin-block: var(--space-3);
+}
+
+.suggestion {
+  display: grid;
+  gap: var(--space-1);
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--rule);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.suggestion textarea {
+  inline-size: 100%;
+  box-sizing: border-box;
+}
+
+.suggestion p {
+  margin: 0;
+}
+
+.unstated,
+.error {
+  color: var(--mark);
+  font-size: var(--size-small);
+}

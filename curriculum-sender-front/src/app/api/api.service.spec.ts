@@ -163,9 +163,22 @@ describe('ApiService.askChat', () => {
       url: '/api/jobs/a%2F1/tailored-resumes/t%202/chat',
     });
     expect(req.request.body).toEqual({ messages });
-    req.flush({ answer: 'Porque a vaga pede Java.' });
+    req.flush({ answer: 'Porque a vaga pede Java.', suggestions: [] });
 
     expect((await result).answer).toBe('Porque a vaga pede Java.');
+  });
+
+  // Only the additions go, never the whole resume: an old page cannot
+  // overwrite what was edited since.
+  it('posts confirmed facts and answers with the new version', async () => {
+    const additions = { skills: ['Claude Code'], highlights: [] };
+    const result = firstValueFrom(api.addToResume(additions));
+
+    const req = http.expectOne({ method: 'POST', url: '/api/resume/additions' });
+    expect(req.request.body).toEqual(additions);
+    req.flush({ version: 5 });
+
+    expect((await result).version).toBe(5);
   });
 });
 

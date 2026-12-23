@@ -39,10 +39,10 @@ export class ChatPanel {
 
   private readonly model = signal({ question: '' });
   protected readonly chatForm = form(this.model, (chat) => {
-    required(chat.question, { message: 'Escreva uma pergunta.' });
+    required(chat.question, { message: 'Escreva uma mensagem.' });
     validate(chat.question, ({ value }) =>
       value().trim() === ''
-        ? { kind: 'blank', message: 'Escreva uma pergunta.' }
+        ? { kind: 'blank', message: 'Escreva uma mensagem.' }
         : value().length > MAX_QUESTION_LENGTH
           ? { kind: 'tooLong', message: `No máximo ${MAX_QUESTION_LENGTH} caracteres.` }
           : undefined,

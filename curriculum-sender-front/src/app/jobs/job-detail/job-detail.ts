@@ -12,7 +12,9 @@ import { CoveragePanel } from '../coverage-panel/coverage-panel';
 import { describeUsage } from '../../shared/usage';
 import { CoverLetterPanel } from '../cover-letter-panel/cover-letter-panel';
 import { ChatPanel } from '../chat-panel/chat-panel';
-import { ChatMessage, LlmUsage } from '../../api/api.models';
+import { AdditionsPanel } from '../additions-panel/additions-panel';
+import { jobErrorMessages } from '../job-errors';
+import { Additions, ChatMessage, LlmUsage, Suggestion } from '../../api/api.models';
 import { describeChat } from '../../shared/usage';
 
 /** Same limit as the API (tailoring.MaxChatMessages). */
@@ -24,8 +26,8 @@ const chatMessages: Record<string, string> = {
 import { apiError } from '../../api/api.service';
 import { llmErrorMessage } from '../../api/llm-errors';
 
-/** What went wrong writing a letter: a sentence plus, for fabrication, the violations. */
-interface LetterProblem {
+/** What went wrong: a sentence plus, when there are, the details. */
+interface Problem {
   message: string;
   details: string[];
 }
@@ -41,6 +43,7 @@ const letterMessages: Record<string, string> = {
 @Component({
   selector: 'app-job-detail',
   imports: [
+    AdditionsPanel,
     ChatPanel,
     CoverLetterPanel,
     CoveragePanel,
@@ -156,6 +159,11 @@ export class JobDetail {
           return; // the Owner moved to another tailored resume meanwhile
         }
         this.chat.update((msgs) => [...msgs, { role: 'assistant', text: answer.answer }]);
+        // An answer without suggestions keeps the ones still to confirm.
+        if (answer.suggestions.length > 0) {
+          this.clearAdditions();
+          this.suggestions.set(answer.suggestions);
+        }
         if (answer.usage) {
           this.chatUsages.update((list) => [...list, answer.usage!]);
         }
@@ -181,10 +189,85 @@ export class JobDetail {
     this.chat.set([]);
     this.chatUsages.set([]);
     this.chatProblem.set(undefined);
+    this.clearAdditions();
+  }
+
+  // What the chat suggests adding to the base resume. Like the chat, it
+  // belongs to the shown tailored resume.
+  protected readonly suggestions = linkedSignal<Suggestion[]>(() => {
+    this.currentId();
+    return [];
+  });
+  protected readonly savedVersion = linkedSignal<number | undefined>(() => {
+    this.currentId();
+    return undefined;
+  });
+  protected readonly additionsProblem = linkedSignal<Problem | undefined>(() => {
+    this.currentId();
+    return undefined;
+  });
+  protected readonly addingFacts = signal(false);
+  protected readonly generating = signal(false);
+
+  private clearAdditions() {
+    this.suggestions.set([]);
+    this.savedVersion.set(undefined);
+    this.additionsProblem.set(undefined);
+  }
+
+  protected addFacts(additions: Additions) {
+    const tailoredId = this.currentId();
+    this.addingFacts.set(true);
+    this.additionsProblem.set(undefined);
+    this.api.addToResume(additions).subscribe({
+      next: (version) => {
+        this.addingFacts.set(false);
+        if (this.currentId() === tailoredId) {
+          this.savedVersion.set(version.version);
+        }
+      },
+      error: (err: unknown) => {
+        this.addingFacts.set(false);
+        const body = apiError(err);
+        const refused = err instanceof HttpErrorResponse && err.status === 422;
+        this.additionsProblem.set({
+          message: refused
+            ? 'Não deu para acrescentar: o texto já está no currículo base ou a experiência mudou desde este ajuste. Confira no editor do currículo.'
+            : 'Não consegui salvar no currículo base. Confira se a API está rodando.',
+          details: refused ? (body.details ?? []) : [],
+        });
+      },
+    });
+  }
+
+  // The same job, with the text already used: the link is not read again.
+  protected generateAgain(url: string, description: string) {
+    const postingId = this.id();
+    this.generating.set(true);
+    this.additionsProblem.set(undefined);
+    this.api.createJob({ url, description }).subscribe({
+      next: () => {
+        this.generating.set(false);
+        if (this.id() === postingId) {
+          this.selected.set(0); // the new one is the most recent
+          this.detail.reload();
+        }
+      },
+      error: (err: unknown) => {
+        this.generating.set(false);
+        const body = apiError(err);
+        this.additionsProblem.set({
+          message: body.code
+            ? jobErrorMessages[body.code]
+            : 'Não consegui gerar de novo. Confira se a API está rodando.',
+          details: body.details ?? [],
+        });
+      },
+    });
   }
 
   protected readonly writingLetter = signal(false);
-  protected readonly letterProblem = signal<LetterProblem | undefined>(undefined);
+  protected readonly letterProblem = signal<Problem | undefined>(undefined);
 
   // The letter is saved by the API and comes back with the detail, so after
   // writing it the detail is reloaded (status 'reloading': no blank page).

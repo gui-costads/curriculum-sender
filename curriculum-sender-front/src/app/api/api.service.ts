@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
+  Additions,
   ChatAnswer,
   ChatMessage,
   CoverLetter,
@@ -78,6 +79,11 @@ export class ApiService {
   /** Every save creates a new, immutable ResumeVersion. */
   saveResume(resume: Resume): Observable<ResumeVersion> {
     return this.http.put<ResumeVersion>('/api/resume', resume);
+  }
+
+  /** Appends confirmed facts to the active version, as a new ResumeVersion. */
+  addToResume(additions: Additions): Observable<ResumeVersion> {
+    return this.http.post<ResumeVersion>('/api/resume/additions', additions);
   }
 
   /**

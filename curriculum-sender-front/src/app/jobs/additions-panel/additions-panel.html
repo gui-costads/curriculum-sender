@@ -1,0 +1,74 @@
+<section class="additions panel" aria-labelledby="additions-title">
+  <h4 id="additions-title">Acrescentar ao currículo base</h4>
+
+  @if (savedVersion(); as version) {
+    <p role="status">
+      Salvo na versão {{ version }} do currículo base. O ajuste mostrado nesta página ainda usa a
+      versão anterior.
+    </p>
+    <button
+      type="button"
+      class="generate btn btn-primary"
+      [disabled]="generating()"
+      (click)="generate.emit()"
+    >
+      Gerar de novo para esta vaga
+    </button>
+    @if (generating()) {
+      <p class="working">Gerando o currículo… costuma levar até um minuto.</p>
+    } @else {
+      <p class="hint">Uma nova geração tem custo. A atual continua no histórico.</p>
+    }
+  } @else {
+    <p class="hint">
+      O texto foi escrito pelo Claude a partir do que você contou. Corrija o que precisar e deixe
+      marcado só o que for verdade: vale para todas as próximas vagas.
+    </p>
+    <ul>
+      @for (item of items; track $index) {
+        @let suggestion = suggestions()[$index];
+        <li class="suggestion">
+          <label class="choice">
+            <input type="checkbox" [formField]="item.selected" />
+            <span class="meta">
+              @if (suggestion.experience; as e) {
+                {{ e.company }} · {{ e.role }}
+              } @else {
+                Skill
+              }
+            </span>
+          </label>
+          <textarea
+            [rows]="suggestion.experience ? 3 : 1"
+            [formField]="item.text"
+            [attr.aria-label]="suggestion.experience ? 'Texto do destaque' : 'Nome da skill'"
+          ></textarea>
+          @for (error of item.text().errors(); track error.kind) {
+            <p class="error">{{ error.message }}</p>
+          }
+          @if (suggestion.unstated.length > 0) {
+            <p class="unstated">
+              Você não mencionou: {{ suggestion.unstated.join(', ') }}. Marque só se for verdade.
+            </p>
+          }
+        </li>
+      }
+    </ul>
+    <button type="button" class="add btn btn-primary" [disabled]="!canAdd()" (click)="confirm()">
+      Salvar no currículo base
+    </button>
+  }
+
+  @if (problem(); as message) {
+    <div role="alert" class="notice notice-problem">
+      <p>{{ message }}</p>
+      @if (details().length > 0) {
+        <ul>
+          @for (d of details(); track $index) {
+            <li>{{ d }}</li>
+          }
+        </ul>
+      }
+    </div>
+  }
+</section>

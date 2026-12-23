@@ -4,9 +4,11 @@ import { provideRouter } from '@angular/router';
 import { Observable, of, throwError } from 'rxjs';
 import { ApiService } from '../../api/api.service';
 import {
+  Additions,
   ChatAnswer,
   ChatMessage,
   CoverLetter,
+  CreateJobRequest,
   JobPostingDetail,
   Resume,
   ResumeVersion,
@@ -110,12 +112,26 @@ class FakeApi {
 
   askChat(postingId: string, tailoredId: string, messages: ChatMessage[]) {
     this.chatRequests.push({ ids: [postingId, tailoredId], messages: [...messages] });
-    return this.chatAnswers.shift() ?? of({ answer: 'Resposta.' });
+    return this.chatAnswers.shift() ?? of({ answer: 'Resposta.', suggestions: [] });
   }
 
   writeCoverLetter(postingId: string, tailoredId: string) {
     this.letterRequests.push([postingId, tailoredId]);
     return this.letterResult;
+  }
+
+  added: Additions[] = [];
+  addResult: Observable<ResumeVersion> = of({ version: 3, createdAt: '', resume: base('newest') });
+  addToResume(additions: Additions) {
+    this.added.push(additions);
+    return this.addResult;
+  }
+
+  created: CreateJobRequest[] = [];
+  createResult: Observable<unknown> = of({});
+  createJob(request: CreateJobRequest) {
+    this.created.push(request);
+    return this.createResult;
   }
 
   getJobPosting(id: string) {
@@ -265,8 +281,8 @@ describe('JobDetail', () => {
   it('asks about the shown tailored resume, sending the whole conversation each time', async () => {
     const api = new FakeApi();
     api.chatAnswers = [
-      of({ answer: 'Foi reescrito do original 0.' }),
-      of({ answer: 'Nada foi omitido.' }),
+      of({ answer: 'Foi reescrito do original 0.', suggestions: [] }),
+      of({ answer: 'Nada foi omitido.', suggestions: [] }),
     ];
     const { fixture, page } = await render(api);
 
@@ -291,7 +307,7 @@ describe('JobDetail', () => {
       throwError(
         () => new HttpErrorResponse({ status: 502, error: { code: 'chat_failed', error: 'x' } }),
       ),
-      of({ answer: 'Agora sim.' }),
+      of({ answer: 'Agora sim.', suggestions: [] }),
     ];
     const { fixture, page } = await render(api);
 
@@ -304,6 +320,61 @@ describe('JobDetail', () => {
 
     expect(api.chatRequests[1].messages).toEqual([{ role: 'user', text: 'Por que mudou?' }]);
     expect(page.querySelector('app-chat-panel')?.textContent).toContain('Agora sim.');
+  });
+
+  const suggesting = () =>
+    of({ answer: 'Confira.', suggestions: [{ text: 'Claude Code', unstated: [] }] });
+
+  it('adds a confirmed fact to the base and generates again for the same job', async () => {
+    const api = new FakeApi();
+    api.chatAnswers = [suggesting()];
+    const { fixture, page } = await render(api);
+    expect(page.querySelector('app-additions-panel')).toBeNull();
+
+    await ask(fixture, page, 'Uso o Claude Code para programar.');
+    expect(api.added).toEqual([]); // nothing is saved before the Owner confirms
+    page.querySelector<HTMLButtonElement>('button.add')!.click();
+    await fixture.whenStable();
+
+    expect(api.added).toEqual([{ skills: ['Claude Code'], highlights: [] }]);
+    expect(page.textContent).toContain('versão 3');
+    expect(api.created).toEqual([]); // generating costs: it waits for the click
+
+    page.querySelector<HTMLButtonElement>('button.generate')!.click();
+    await fixture.whenStable();
+
+    expect(api.created).toEqual([
+      { url: detail.jobPosting.url, description: detail.tailoredResumes[0].jobDescription },
+    ]);
+    expect(api.requestedIds).toEqual(['a1', 'a1']);
+  });
+
+  it('explains why a fact could not be added and keeps it on screen', async () => {
+    const api = new FakeApi();
+    api.chatAnswers = [suggesting()];
+    api.addResult = throwError(
+      () => new HttpErrorResponse({ status: 422, error: { error: 'x', details: ['nothing new'] } }),
+    );
+    const { fixture, page } = await render(api);
+
+    await ask(fixture, page, 'Uso o Claude Code.');
+    page.querySelector<HTMLButtonElement>('button.add')!.click();
+    await fixture.whenStable();
+
+    const panel = page.querySelector('app-additions-panel')!;
+    expect(panel.querySelector('[role="alert"]')?.textContent).toContain('nothing new');
+    expect(panel.querySelector('button.add')).not.toBeNull();
+  });
+
+  it('an answer without suggestions keeps the ones still to confirm', async () => {
+    const api = new FakeApi();
+    api.chatAnswers = [suggesting(), of({ answer: 'Ok.', suggestions: [] })];
+    const { fixture, page } = await render(api);
+
+    await ask(fixture, page, 'Uso o Claude Code.');
+    await ask(fixture, page, 'E o Angular?');
+
+    expect(page.querySelectorAll('.suggestion')).toHaveLength(1);
   });
 
   it('starts a new conversation for another tailored resume', async () => {

@@ -80,6 +80,18 @@
       (retry)="sendChat(posting.id)"
       (reset)="resetChat()"
     />
+    @if (suggestions().length > 0) {
+      <app-additions-panel
+        [suggestions]="suggestions()"
+        [saving]="addingFacts()"
+        [problem]="additionsProblem()?.message"
+        [details]="additionsProblem()?.details ?? []"
+        [savedVersion]="savedVersion()"
+        [generating]="generating()"
+        (add)="addFacts($event)"
+        (generate)="generateAgain(posting.url, tailored.jobDescription)"
+      />
+    }
     @if (ignoreError()) {
       <p role="status" class="notice notice-problem">
         Não consegui salvar a lista de termos ignorados. Confira se a API está rodando.

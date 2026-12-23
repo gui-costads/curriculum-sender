@@ -110,16 +110,43 @@ export interface LetterParagraph {
 }
 
 /**
- * One message of the chat about a tailored resume. The chat only explains;
- * it is not saved, so the page sends the whole conversation each time.
+ * One message of the chat about a tailored resume. The chat itself changes
+ * nothing and is not saved, so the page sends the whole conversation each time.
  */
 export interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
 }
 
+/** Names an experience of the base resume. */
+export interface ExperienceRef {
+  company: string;
+  role: string;
+  startDate: string;
+}
+
+/** Something the chat offers to add to the base: a skill, or a highlight when it has an experience. */
+export interface Suggestion {
+  text: string;
+  experience?: ExperienceRef;
+  /** Names and numbers the Owner did not say: to be checked before adding. */
+  unstated: string[];
+}
+
+export interface AddedHighlight {
+  text: string;
+  experience: ExperienceRef;
+}
+
+/** POST /api/resume/additions: facts the Owner confirmed. */
+export interface Additions {
+  skills: string[];
+  highlights: AddedHighlight[];
+}
+
 export interface ChatAnswer {
   answer: string;
+  suggestions: Suggestion[];
   usage?: LlmUsage;
 }
 

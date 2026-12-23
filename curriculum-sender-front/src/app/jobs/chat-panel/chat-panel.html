@@ -1,6 +1,6 @@
 <section class="chat" aria-labelledby="chat-title">
   <header class="row">
-    <h3 id="chat-title">Perguntas sobre o ajuste</h3>
+    <h3 id="chat-title">Converse sobre o ajuste</h3>
     @if (messages().length > 0) {
       <button
         type="button"
@@ -13,8 +13,9 @@
     }
   </header>
   <p class="hint">
-    Pergunte por que algo mudou. O Claude responde comparando com a versão original, a vaga e a
-    carta; ele só explica, não altera nada. A conversa não é salva e cada resposta tem um custo.
+    Pergunte por que algo mudou, ou conte algo verdadeiro que falta no currículo (ex.: “na empresa
+    X, uso o Claude Code para programar”) e o Claude sugere como acrescentar. Nada muda sem você
+    confirmar. A conversa não é salva e cada resposta tem um custo.
   </p>
 
   @if (messages().length > 0) {
@@ -64,10 +65,10 @@
     }
     <form novalidate (submit)="send($event)">
       <label class="field">
-        <span>Sua pergunta</span>
+        <span>Sua mensagem</span>
         <textarea rows="3" [formField]="chatForm.question"></textarea>
       </label>
-      <button type="submit" class="btn btn-primary" [disabled]="waiting()">Perguntar</button>
+      <button type="submit" class="btn btn-primary" [disabled]="waiting()">Enviar</button>
     </form>
   }
 </section>

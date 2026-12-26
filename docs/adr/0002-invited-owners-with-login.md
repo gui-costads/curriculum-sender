@@ -5,8 +5,8 @@ currículo, vagas e gastos. Por isso haverá login, contas criadas só por convi
 **Owner**; ninguém lê os dados de outro pela aplicação, nem quem administra as contas. O projeto
 continua open source e self-hosted.
 
-Esta decisão substitui a ADR 0001, que é apagada quando o login entrar no código: até lá a API
-continua sem autenticação e as regras da 0001 valem.
+Esta decisão substituiu a ADR 0001 (um Owner por instalação, sem login), apagada quando o login
+passou a ser exigido.
 
 ## Considered Options
 

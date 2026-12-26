@@ -6,9 +6,10 @@ Cole o link de uma vaga e receba o **seu currículo ajustado para ela**, pronto
 para salvar em PDF. O ajuste é feito pelo Claude (Anthropic) e **nunca inventa**:
 só reorganiza, filtra e reescreve o que você mesmo escreveu no seu currículo base.
 
-Projeto pessoal, open source e **self-hosted**: cada instalação atende uma
-pessoa, roda na sua máquina e usa a sua própria chave da API da Anthropic. Não
-há login nem multiusuário ([ADR 0001](docs/adr/0001-single-user-self-hosted.md)).
+Projeto pessoal, open source e **self-hosted**: roda na sua máquina e usa a sua
+própria chave da API da Anthropic. Atende você ou um pequeno grupo de conhecidos:
+cada pessoa entra com a própria conta, criada só por convite, e vê apenas os
+próprios dados ([ADR 0002](docs/adr/0002-invited-owners-with-login.md)).
 
 ## O que ele faz
 
@@ -103,10 +104,9 @@ Platform, que é separada da conta do claude.ai). O SDK usado pela API lê esse
 login sozinho. A alternativa é criar uma chave no Console e pôr em
 `ANTHROPIC_API_KEY`.
 
-Para conferir sem gastar nada, com a API rodando, abra
-`http://127.0.0.1:8080/api/llm/status`: `{"status":"ok"}` quer dizer que a chave
-foi aceita e o modelo existe (a tela **Nova vaga** faz essa conferência sozinha
-e avisa se algo estiver errado). Crédito só aparece ao gerar um currículo.
+A conferência é automática e não gasta nada: ao subir, a API escreve no log se a
+chave foi aceita e o modelo existe, e a tela **Nova vaga** avisa se algo estiver
+errado. Crédito só aparece ao gerar um currículo.
 
 ### 3. Rodar a API
 
@@ -138,8 +138,8 @@ npm ci
 npx ng serve
 ```
 
-Abra **http://localhost:4200**. Comece por **Currículo** (importe ou preencha e
-salve), depois **Nova vaga**.
+Abra **http://localhost:4200**. Sem conta ainda, você verá a tela de entrar:
+siga para o passo 5.
 
 **Para o dia a dia, sem o `ng serve`:** a API serve o próprio front, embutido no
 binário. Gere o build uma vez (e de novo quando atualizar o projeto):
@@ -150,6 +150,31 @@ npm run build:api
 ```
 
 Depois é só subir a API (passo 3) e abrir **http://localhost:8080**.
+
+### 5. Criar sua conta
+
+Não existe cadastro aberto: as contas nascem de um convite, criado por quem tem
+acesso ao servidor. Com o `.env` carregado no terminal (como no passo 3) e depois de
+a API ter subido ao menos uma vez:
+
+```powershell
+cd curriculum-sender-api
+go run ./cmd/accounts invite voce@exemplo.com
+```
+
+O comando mostra um link que vale por 48 horas e só uma vez. Abra-o, escolha uma
+senha de 12 caracteres ou mais e comece por **Currículo** (importe ou preencha e
+salve), depois **Nova vaga**. O link aponta para `http://localhost:8080`; se você usa
+o `ng serve`, defina antes `PUBLIC_URL=http://localhost:4200` no `.env`.
+
+- **Já usava uma versão sem login?** Crie o seu convite com
+  `invite --existing-data voce@exemplo.com`: a conta recebe o currículo e as vagas que
+  já estavam no banco.
+- **Outra pessoa:** o mesmo comando com o e-mail dela. Ela não vê os seus dados, mas
+  usa a sua chave da Anthropic.
+- **Bloquear alguém:** `disable EMAIL` encerra as sessões e mantém os dados; `enable
+  EMAIL` desfaz.
+- **Esqueceu a senha?** Ainda não há recuperação: guarde-a num gerenciador de senhas.
 
 ## Backup
 
@@ -191,12 +216,16 @@ no backup: ela fica só no `.env`.
 
 ## Segurança
 
-Não há login: **quem alcança a API age como você** (lê seu currículo, gasta seus
-créditos). Por isso, por padrão:
+Cada pessoa entra com e-mail e senha e só alcança os próprios dados; a separação é
+conferida no Go e de novo no PostgreSQL. Quem tem acesso ao servidor ou ao banco
+ainda lê tudo. O segundo fator ainda não existe, então **não publique na internet**
+por enquanto. Por padrão:
 
 - a API só escuta em `127.0.0.1` (esta máquina). Expor na rede (`HTTP_HOST=0.0.0.0`)
-  é escolha sua, gera um aviso no log e exige proteger o acesso por fora (VPN,
-  proxy com autenticação);
+  é escolha sua, gera um aviso no log e exige HTTPS na frente (sem ele, as senhas
+  passariam legíveis pela rede);
+- a senha é guardada só como hash (Argon2id), erros seguidos fazem esperar, e a
+  sessão termina com 7 dias sem uso ou 30 no total;
 - outras páginas abertas no seu navegador não conseguem usar a API (proteção
   contra CSRF e *DNS rebinding*);
 - o leitor de vagas não acessa endereços da sua rede local (proteção contra SSRF);

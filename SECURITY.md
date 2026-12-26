@@ -37,9 +37,12 @@ Só a versão mais recente da branch `main` recebe correções.
 ## O que conta como falha
 
 O modelo de ameaça está em [CLAUDE.md → Segurança](CLAUDE.md#segurança). Em
-resumo, a API não tem login e confia que **só o navegador e as ferramentas do
-próprio Owner** a alcançam. São falhas, por exemplo:
+resumo, cada pessoa só alcança os próprios dados, depois de entrar, e a API não é
+para ficar exposta sem HTTPS. São falhas, por exemplo:
 
+- ler ou alterar os dados de outra pessoa, ou qualquer dado sem entrar;
+- entrar sem a senha, criar conta sem convite ou continuar conectado depois de sair
+  ou de a conta ser desativada;
 - alcançar a API de outra máquina com a configuração padrão (`HTTP_HOST` vazio);
 - outra página aberta no navegador conseguir ler ou alterar dados (CSRF, *DNS
   rebinding*);
@@ -53,7 +56,7 @@ próprio Owner** a alcançam. São falhas, por exemplo:
 
 ## O que não conta
 
-- Expor a API de propósito (`HTTP_HOST=0.0.0.0`) sem proteger o acesso por fora —
+- Expor a API de propósito (`HTTP_HOST=0.0.0.0`) sem HTTPS na frente —
   o log avisa e o README explica.
 - Alguém que já controla a máquina do Owner (lê o `.env`, o banco).
 - O sentido de uma frase reescrita pelo Claude: a verificação automática cobre

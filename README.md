@@ -74,6 +74,9 @@ CREATE DATABASE curriculum_sender_test OWNER curriculum_sender;
 
 As tabelas são criadas sozinhas quando a API sobe (migrations embutidas no binário).
 
+Use sempre esse usuário comum no `DATABASE_URL`, nunca o `postgres`: um superusuário
+ignora a proteção que separa os dados de cada pessoa, e a API se recusa a subir com ele.
+
 ### 2. Configuração
 
 ```powershell
@@ -87,6 +90,7 @@ Edite o `.env` (ele é ignorado pelo git — nunca o commite):
 |---|---|
 | `DATABASE_URL` | conexão com o banco principal (troque `CHANGE_ME` pela senha) |
 | `DATABASE_URL_TEST` | conexão com o banco de teste |
+| `MIGRATE_AFTER_BACKUP` | vazio. Só quando a API pedir um backup antes de atualizar o banco (veja "Backup") |
 | `HTTP_PORT` | porta da API (padrão `8080`; o front espera `8080`, veja `curriculum-sender-front/proxy.conf.json`) |
 | `HTTP_HOST` | vazio = só esta máquina (`127.0.0.1`). Leia "Segurança" antes de mudar |
 | `HTTP_ALLOWED_HOSTS` | nomes extras aceitos quando você expõe a API de propósito |
@@ -155,14 +159,17 @@ Postgres desta máquina: um disco perdido leva o histórico junto. O backup é o
 com `pg_restore`.
 
 No Windows, as ferramentas ficam fora do PATH, em
-`C:\Program Files\PostgreSQL\18\bin` (troque o `18` pela sua versão). Com o `.env`
-carregado no terminal, a senha não precisa ser digitada:
+`C:\Program Files\PostgreSQL\18\bin` (troque o `18` pela sua versão). O backup é feito
+com o usuário `postgres` (ele pede a senha escolhida na instalação do PostgreSQL),
+porque o usuário da API não pode ler os dados de todas as pessoas de uma vez:
 
 ```powershell
-cd curriculum-sender-api
-Get-Content .env | Where-Object { $_ -match '^\s*[^#\s].*=' } | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$($k.Trim())" $v.Trim() }
-& "C:\Program Files\PostgreSQL\18\bin\pg_dump.exe" --format=custom --file="$HOME\curriculum-sender-$(Get-Date -Format yyyy-MM-dd).dump" $env:DATABASE_URL
+& "C:\Program Files\PostgreSQL\18\bin\pg_dump.exe" --host=localhost --username=postgres --format=custom --file="$HOME\curriculum-sender-$(Get-Date -Format yyyy-MM-dd).dump" curriculum_sender
 ```
+
+**A API pediu um backup e não subiu?** Uma atualização vai alterar os dados que já
+existem. Faça o backup acima, ponha em `MIGRATE_AFTER_BACKUP` o nome da migration que
+aparece na mensagem (ex.: `0010_owners.sql`), suba a API uma vez e apague o valor.
 
 Para **restaurar** (numa máquina nova, por exemplo): crie o usuário e o banco como
 em "Banco de dados", carregue o `.env`, **pare a API** e rode (com o nome do seu

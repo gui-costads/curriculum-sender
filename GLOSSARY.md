@@ -17,6 +17,10 @@ _Avoid_: User, login, perfil
 Um convite de uso único e com prazo para uma pessoa criar a própria **Account**; não existe cadastro sem ele.
 _Avoid_: Cadastro, signup, registro
 
+**Session**:
+O período em que um navegador fica conectado a uma **Account**; acaba ao sair, por falta de uso ou por prazo.
+_Avoid_: Login, token
+
 **Resume**:
 O currículo base do **Owner**, escrito por ele e única fonte de verdade sobre sua trajetória.
 _Avoid_: Master CV, perfil, currículo original

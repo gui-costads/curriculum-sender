@@ -352,7 +352,7 @@ Antes de considerar uma tarefa concluída: `gofmt`, `go vet` e `go test ./...` p
 
 ## Estado do projeto
 
-Atualizado em 2026-12-23. O detalhe de cada parte está nas seções acima; aqui fica o mapa.
+Atualizado em 2026-12-26. O detalhe de cada parte está nas seções acima; aqui fica o mapa.
 
 ### Feito
 
@@ -399,7 +399,7 @@ Fluxo real conferido: importação → salvar → vaga real → currículo ajust
 
 ### Falta (já decidido, ainda não feito)
 
-- **Banco real ainda sem a migration 0010:** a API nova se recusa a subir até o backup ser confirmado (`MIGRATE_AFTER_BACKUP=0010_owners.sql`). Só com o OK do Owner. A restauração de um dump feito depois dela ainda não foi testada.
+- **Backup depois da migration 0010:** o comando novo (usuário `postgres`) e a restauração de um dump com RLS ainda não foram testados.
 - **Responsabilidade do Owner:** chave só deste projeto, com limite de gasto no Console; fazer o backup (README → Backup) e guardá-lo fora da máquina; ligar o *private vulnerability reporting* no GitHub (Settings → Security) quando o repositório ficar público — sem isso o botão do SECURITY.md não aparece.
 - Não testados: ajuste, carta e importação com projetos no Claude real; o chat sugerindo acréscimos com o Claude real; uma geração ao vivo com respostas às perguntas, Opus/Sonnet ao vivo (só Haiku; os 5.6 só com servidor falso), a caixa de impressão em navegadores além do Chrome/Edge.
 - Fora do escopo por enquanto: acompanhamento de candidatura; DOCX do ajustado; geração assíncrona (estudo futuro).
@@ -410,7 +410,7 @@ Decisões nas ADRs 0002 (Owners por convite), 0003 (senha, sessão, segundo fato
 
 | # | Entrega | Detalhes decididos |
 |---|---|---|
-| 1 ✅ | Owner em todas as tabelas (feito; falta migrar o banco real) | Filtro obrigatório no Go + *Row-Level Security*; testes com dois Owners em cada rota (dado alheio = `404`). Ensaiar a migration numa cópia do banco; com dados antigos, a API se recusa a aplicá-la até uma variável de ambiente confirmar o backup. Os dados vão para um Owner ainda sem conta |
+| 1 ✅ | Owner em todas as tabelas (feito; banco real migrado em 2026-12-26: ensaio numa cópia com mesmas linhas e mesmo hash, e a API confere) | Filtro obrigatório no Go + *Row-Level Security*; testes com dois Owners em cada rota (dado alheio = `404`). Ensaiar a migration numa cópia do banco; com dados antigos, a API se recusa a aplicá-la até uma variável de ambiente confirmar o backup. Os dados vão para um Owner ainda sem conta |
 | 2 | Contas, senha e convite | Comando no servidor (sem tela de administração): link de uso único, 48 h; `--existing-data` liga o convite aos dados antigos; também desativa contas. Argon2id (`golang.org/x/crypto`); senha de 12+ caracteres, sem regra de composição, lista local de senhas comuns |
 | 3 | Entrar, sair e sessões | Cookie `HttpOnly`/`Secure`/`SameSite`, só o hash no banco; 7 dias sem uso ou 30 no total; espera crescente a partir de 5 erros (até 15 min, por e-mail + endereço, com teto por endereço), nunca bloqueio; mensagem única de erro; registro de segurança por 90 dias, sem segredos nem currículo |
 | 4 | Telas de entrar e aceitar convite | Todas as rotas protegidas; sessão vencida abre a entrada por cima da página, sem perder o digitado; se entrar outra pessoa, a página é limpa antes |

@@ -6,8 +6,16 @@ uma versão do currículo focada naquela vaga — sem nada inventado.
 ## Language
 
 **Owner**:
-A única pessoa dona de uma instalação do sistema; todo **Resume** e toda **JobPosting** pertencem a ela.
-_Avoid_: User, account, customer
+A pessoa dona de um **Resume**, das **JobPostings** que enviou e de tudo o que foi gerado para elas; uma instalação pode ter vários, e nenhum vê os dados de outro.
+_Avoid_: User, customer, candidato
+
+**Account**:
+O acesso com que um **Owner** entra no sistema; pode estar ativa ou desativada. Cada **Owner** tem uma.
+_Avoid_: User, login, perfil
+
+**Invitation**:
+Um convite de uso único e com prazo para uma pessoa criar a própria **Account**; não existe cadastro sem ele.
+_Avoid_: Cadastro, signup, registro
 
 **Resume**:
 O currículo base do **Owner**, escrito por ele e única fonte de verdade sobre sua trajetória.
@@ -22,7 +30,7 @@ Um currículo ainda não confirmado pelo **Owner**, produzido pela importação 
 _Avoid_: Imported resume, pré-currículo
 
 **JobPosting**:
-Uma vaga enviada pelo **Owner**, identificada pelo seu link normalizado, com título e empresa; dois links para o mesmo anúncio são a mesma **JobPosting**.
+Uma vaga enviada pelo **Owner**, identificada pelo seu link normalizado, com título e empresa; para o mesmo **Owner**, dois links para o mesmo anúncio são a mesma **JobPosting**; Owners diferentes têm cada um a sua.
 _Avoid_: Job, vacancy, oportunidade
 
 **JobDescription**:

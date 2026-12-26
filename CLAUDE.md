@@ -401,6 +401,21 @@ Fluxo real conferido: importação → salvar → vaga real → currículo ajust
 - Não testados: ajuste, carta e importação com projetos no Claude real; o chat sugerindo acréscimos com o Claude real; uma geração ao vivo com respostas às perguntas, Opus/Sonnet ao vivo (só Haiku; os 5.6 só com servidor falso), a caixa de impressão em navegadores além do Chrome/Edge.
 - Fora do escopo por enquanto: acompanhamento de candidatura; DOCX do ajustado; geração assíncrona (estudo futuro).
 
+### Planejado: login e vários Owners (nada implementado ainda)
+
+Decisões nas ADRs 0002 (Owners por convite), 0003 (senha, sessão, segundo fator) e 0004 (isolamento no PostgreSQL). Até a entrega 3, tudo o que este arquivo diz sobre "sem login" e a ADR 0001 continua valendo; até a 8, a API fica só em `127.0.0.1`.
+
+| # | Entrega | Detalhes decididos |
+|---|---|---|
+| 1 | Owner em todas as tabelas | Filtro obrigatório no Go + *Row-Level Security*; testes com dois Owners em cada rota (dado alheio = `404`). Ensaiar a migration numa cópia do banco; com dados antigos, a API se recusa a aplicá-la até uma variável de ambiente confirmar o backup. Os dados vão para um Owner ainda sem conta |
+| 2 | Contas, senha e convite | Comando no servidor (sem tela de administração): link de uso único, 48 h; `--existing-data` liga o convite aos dados antigos; também desativa contas. Argon2id (`golang.org/x/crypto`); senha de 12+ caracteres, sem regra de composição, lista local de senhas comuns |
+| 3 | Entrar, sair e sessões | Cookie `HttpOnly`/`Secure`/`SameSite`, só o hash no banco; 7 dias sem uso ou 30 no total; espera crescente a partir de 5 erros (até 15 min, por e-mail + endereço, com teto por endereço), nunca bloqueio; mensagem única de erro; registro de segurança por 90 dias, sem segredos nem currículo |
+| 4 | Telas de entrar e aceitar convite | Todas as rotas protegidas; sessão vencida abre a entrada por cima da página, sem perder o digitado; se entrar outra pessoa, a página é limpa antes |
+| 5 | Segundo fator e recuperação | TOTP obrigatório, segredo cifrado com chave do ambiente, 10 códigos de recuperação, limite próprio de tentativas; QR code gerado na API (biblioteca pequena, a revisar), nunca por site externo. Link de recuperação pelo comando, 1 h, encerra as sessões; zerar o segundo fator é opção separada |
+| 6 | Limite mensal do Claude | US$ 1 por Owner, ajustável pelo comando, conferido antes de cada chamada; uma chamada por vez por Owner; preço desconhecido = recusada |
+| 7 | "Minha conta" e exclusão | Senha, segundo fator, sessões, acessos recentes, gasto; ações sensíveis pedem a senha de novo; exclusão apaga tudo do Owner (backups antigos à parte) |
+| 8 | Revisão de segurança e guia de publicação | Proxy com HTTPS (ex.: Caddy) na frente; endereço informado pelo proxy só vale se configurado |
+
 ### Sugestões de novas adições
 
 Em ordem do que eu faria primeiro; cada uma passa pelo fluxo acima (teste antes, revisão de segurança).

@@ -1,7 +1,6 @@
 package http
 
 import (
-	"log/slog"
 	"mime"
 	"net"
 	"net/http"
@@ -11,10 +10,9 @@ import (
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/owner"
 )
 
-// There is no login (ADR 0001): whoever reaches the API is the Owner. So the
-// API must only be reachable by the Owner's own browser and tools. These
-// layers enforce that; each one is a middleware — a function that wraps a
-// handler and runs before (or around) it.
+// The layers every request goes through before a route: security headers, the
+// Host check, CSRF protection and the session. Each one is a middleware — a
+// function that wraps a handler and runs before (or around) it.
 
 // DefaultAllowedHosts are the names an installation answers to when it only
 // listens on the local machine.
@@ -28,27 +26,28 @@ type Config struct {
 	// Front, if set, serves the built Angular app on every path the API
 	// does not own (web.New). It sets its own Content-Security-Policy.
 	Front http.Handler
-	// Owner says whose data a request reads and writes. Without it every
-	// use case that needs an Owner fails (owner.ErrMissing).
-	Owner func(*http.Request) (owner.ID, error)
 }
 
-// identify makes the API routes act as the request's Owner; the health check,
-// the front's files and signing in belong to nobody. Identification that fails stops
-// the request here.
-func identify(next http.Handler, find func(*http.Request) (owner.ID, error)) http.Handler {
+// openPaths are the API's only routes that answer without a session: they are
+// how someone gets one.
+var openPaths = []string{sessionPath, invitationPath, invitationAcceptPath}
+
+// identify makes the API routes act as the session's Owner, and stops here
+// whatever has no valid session. Every path under /api/ needs one unless it
+// is in openPaths, so a forgotten new route is closed, not open. The health
+// check and the front's files are the same for everyone.
+func identify(next http.Handler, sessions SessionManager) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if find == nil || !strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == sessionPath {
+		if !strings.HasPrefix(r.URL.Path, "/api/") || slices.Contains(openPaths, r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}
-		id, err := find(r)
+		s, err := sessions.Current(r.Context(), sessionToken(r))
 		if err != nil {
-			slog.Error("identifying the owner", "error", err)
-			writeError(w, http.StatusInternalServerError, "internal error", nil)
+			writeDomainError(w, err)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(owner.NewContext(r.Context(), id)))
+		next.ServeHTTP(w, r.WithContext(owner.NewContext(r.Context(), s.OwnerID)))
 	})
 }
 

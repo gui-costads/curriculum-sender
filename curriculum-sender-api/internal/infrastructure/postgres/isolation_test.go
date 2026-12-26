@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -281,26 +280,5 @@ func TestRoleProblem(t *testing.T) {
 	}
 	if roleProblem("postgres", true, false) == nil || roleProblem("app", false, true) == nil {
 		t.Error("a role that ignores row-level security must be refused")
-	}
-}
-
-func TestOwnerRepository_Sole(t *testing.T) {
-	db := newTestDB(t)
-	ctx := context.Background()
-	repo := NewOwnerRepository(db)
-
-	// Two Owners and no login: nothing says which one is asking.
-	if _, err := repo.Sole(ctx, time.Now()); !errors.Is(err, ErrSeveralOwners) {
-		t.Errorf("two Owners: error = %v, want ErrSeveralOwners", err)
-	}
-	if _, err := db.Exec(ctx, `TRUNCATE owners CASCADE`); err != nil {
-		t.Fatal(err)
-	}
-	first, err := repo.Sole(ctx, time.Now())
-	if err != nil {
-		t.Fatalf("empty installation: %v", err)
-	}
-	if again, err := repo.Sole(ctx, time.Now()); err != nil || again != first {
-		t.Errorf("second call = %v, %v; want the same Owner %v", again, err, first)
 	}
 }

@@ -170,3 +170,24 @@ func TestAccountService_DisableAndEnable(t *testing.T) {
 		t.Errorf("unknown account: %v", err)
 	}
 }
+
+// The invitation screen shows whose Account it will be.
+func TestAccountService_InvitedEmail(t *testing.T) {
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	svc, _, _ := newAccountFixture(&now)
+	ctx := context.Background()
+	inv, err := svc.Invite(ctx, "Ada@Example.com", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := svc.InvitedEmail(ctx, inv.Token); err != nil || got != "ada@example.com" {
+		t.Errorf("InvitedEmail = %q, %v", got, err)
+	}
+	if _, err := svc.InvitedEmail(ctx, "guess"); !errors.Is(err, account.ErrInvitationInvalid) {
+		t.Errorf("unknown token: error = %v, want ErrInvitationInvalid", err)
+	}
+	now = inv.ExpiresAt
+	if _, err := svc.InvitedEmail(ctx, inv.Token); !errors.Is(err, account.ErrInvitationInvalid) {
+		t.Errorf("expired: error = %v, want ErrInvitationInvalid", err)
+	}
+}

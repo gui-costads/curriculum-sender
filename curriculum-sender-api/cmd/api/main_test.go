@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// The API has no login (ADR 0001): the address it listens on is its main
-// protection. ":"+port once made it listen on every network interface while
+// The API speaks plain HTTP: listening only on this machine is what keeps
+// passwords off the network. ":"+port once made it listen on every network interface while
 // HTTP_HOST only changed the log line; these tests keep that from coming back.
 func TestNewServer_ListensOnHTTPHost(t *testing.T) {
 	tests := []struct {

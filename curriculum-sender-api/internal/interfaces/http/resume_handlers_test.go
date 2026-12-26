@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/application"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/owner"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/memory"
 )
 
@@ -22,6 +23,7 @@ func testServices() Services {
 		Importer: &fakeImporter{},
 		Tailor:   &fakeTailorer{},
 		Jobs:     &fakeJobReader{},
+		Sessions: &fakeSessionManager{owner: owner.NewID()}, // signed in
 	}
 }
 

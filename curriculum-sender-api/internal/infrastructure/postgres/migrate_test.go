@@ -96,9 +96,9 @@ func TestMigrate_OldDataWaitsForTheBackup(t *testing.T) {
 	if err := Migrate(ctx, db, migrations.FS, ownersMigration); err != nil {
 		t.Fatalf("confirmed: %v", err)
 	}
-	id, err := NewOwnerRepository(db).Sole(ctx, savedAt)
+	id, err := NewAccountRepository(db).UnclaimedOwner(ctx)
 	if err != nil {
-		t.Fatalf("Sole: %v", err)
+		t.Fatalf("the first Owner: %v", err)
 	}
 	for table, want := range map[string]int{
 		"resume_versions": 2, "job_postings": 1, "tailored_resumes": 1, "cover_letters": 1,

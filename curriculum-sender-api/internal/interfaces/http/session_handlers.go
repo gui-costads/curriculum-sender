@@ -39,14 +39,8 @@ type sessionResponse struct {
 }
 
 func (h sessionHandlers) post(w http.ResponseWriter, r *http.Request) {
-	body, ok := readBody(w, r)
-	if !ok {
-		return
-	}
 	var req signInRequest
-	if err := decodeStrict(body, &req); err != nil {
-		// Without the decoder's message: this body has a password in it.
-		writeError(w, http.StatusBadRequest, `request body must be {"email": "...", "password": "..."}`, nil)
+	if !readSecret(w, r, &req, `{"email": "...", "password": "..."}`) {
 		return
 	}
 	in, err := h.sessions.SignIn(r.Context(), application.SignIn{

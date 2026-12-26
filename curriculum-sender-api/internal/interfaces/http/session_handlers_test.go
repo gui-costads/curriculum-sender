@@ -16,6 +16,7 @@ import (
 
 type fakeSessionManager struct {
 	err       error
+	owner     owner.ID
 	got       application.SignIn
 	token     string
 	signedOut []string
@@ -28,7 +29,7 @@ func (f *fakeSessionManager) SignIn(_ context.Context, in application.SignIn) (a
 
 func (f *fakeSessionManager) Current(_ context.Context, token string) (application.CurrentSession, error) {
 	f.token = token
-	return application.CurrentSession{OwnerID: owner.NewID(), Email: "ada@example.com"}, f.err
+	return application.CurrentSession{OwnerID: f.owner, Email: "ada@example.com"}, f.err
 }
 
 func (f *fakeSessionManager) SignOut(_ context.Context, token, _ string) error {

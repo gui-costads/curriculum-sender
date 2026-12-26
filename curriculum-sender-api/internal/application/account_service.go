@@ -53,15 +53,30 @@ func (s *AccountService) Invite(ctx context.Context, email string, existingData 
 	return Invited{Token: token, ExpiresAt: inv.ExpiresAt(), UnclaimedData: !existingData && unclaimed != ""}, nil
 }
 
+// InvitedEmail says whose Account the token would create.
+func (s *AccountService) InvitedEmail(ctx context.Context, token string) (string, error) {
+	inv, err := s.invitation(ctx, account.HashToken(token))
+	if err != nil {
+		return "", err
+	}
+	return inv.Email().String(), nil
+}
+
+// invitation finds one that can still be accepted.
+func (s *AccountService) invitation(ctx context.Context, hash account.TokenHash) (account.Invitation, error) {
+	inv, err := s.repo.FindInvitation(ctx, hash)
+	if err != nil {
+		return account.Invitation{}, fmt.Errorf("finding the invitation: %w", err)
+	}
+	return inv, inv.Check(s.now())
+}
+
 // Accept creates the Account of whoever holds the token. The hash comes
 // last: it is expensive, and only a valid Invitation may cause one.
 func (s *AccountService) Accept(ctx context.Context, token, password string) (account.Account, error) {
 	hash := account.HashToken(token)
-	inv, err := s.repo.FindInvitation(ctx, hash)
+	inv, err := s.invitation(ctx, hash)
 	if err != nil {
-		return account.Account{}, fmt.Errorf("finding the invitation: %w", err)
-	}
-	if err := inv.Check(s.now()); err != nil {
 		return account.Account{}, err
 	}
 	if err := account.CheckPassword(password, inv.Email()); err != nil {

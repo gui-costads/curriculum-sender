@@ -21,7 +21,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/application"
-	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/owner"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/docx"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/fetcher"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/llm"
@@ -83,20 +82,14 @@ func run() error {
 	// A missing key would otherwise show up only on the first job sent.
 	go checkClaude(ctx, claude, model)
 
-	// There is no login yet: every request acts as the only Owner.
-	sole, err := postgres.NewOwnerRepository(db).Sole(ctx, time.Now())
-	if err != nil {
-		return err
-	}
 	srv := newServer(addr, newHandler(db, claude, api.Config{
 		AllowedHosts: allowedHosts,
 		// The front built into the binary (npm run build:api), same origin.
 		Front: web.New(web.Built()),
-		Owner: func(*http.Request) (owner.ID, error) { return sole, nil },
 	}))
 
 	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		slog.Warn("the API is reachable from other machines and has no login: anyone who reaches it acts as the Owner", "host", host)
+		slog.Warn("the API is reachable from other machines: put a proxy with HTTPS in front of it, or passwords travel readable and browsers refuse the session cookie", "host", host)
 	}
 
 	// ListenAndServe blocks, so it runs in its own goroutine and reports
@@ -142,19 +135,21 @@ func newHandler(db *pgxpool.Pool, claude *llm.Claude, cfg api.Config) http.Handl
 	letters := application.NewCoverLetterService(jobRepo, tailoredRepo, resumeRepo, claude, letterRepo, time.Now)
 	chat := application.NewChatService(jobRepo, tailoredRepo, resumeRepo, letterRepo, claude, usageRepo, time.Now)
 	questions := application.NewQuestionService(resumeRepo, jobFetcher, claude, usageRepo, time.Now)
-	sessions := application.NewSessionService(postgres.NewAccountRepository(db), postgres.NewSessionRepository(db), password.Argon2id{}, time.Now)
+	accountRepo := postgres.NewAccountRepository(db)
+	accounts := application.NewAccountService(accountRepo, password.Argon2id{}, time.Now)
+	sessions := application.NewSessionService(accountRepo, postgres.NewSessionRepository(db), password.Argon2id{}, time.Now)
 	// docx.Text is a plain function: it is the dependency itself.
 	importer := application.NewImportService(claude, docx.Text, usageRepo, time.Now)
 
 	return api.NewRouter(
-		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude, Ignored: jobs, Usage: application.NewUsageService(usageRepo), Letters: letters, Chat: chat, Questions: questions, Sessions: sessions},
+		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude, Ignored: jobs, Usage: application.NewUsageService(usageRepo), Letters: letters, Chat: chat, Questions: questions, Sessions: sessions, Invitations: accounts},
 		cfg,
 	)
 }
 
 // listenAddr is where the API listens: HTTP_HOST and HTTP_PORT. Only this
-// machine by default: there is no login (ADR 0001), so whoever reaches the
-// port is treated as the Owner. Exposing it is a choice.
+// machine by default: the API itself speaks plain HTTP, so on a network the
+// passwords and resumes would be readable. Exposing it is a choice.
 func listenAddr() string {
 	return net.JoinHostPort(envOr("HTTP_HOST", "127.0.0.1"), envOr("HTTP_PORT", "8080"))
 }

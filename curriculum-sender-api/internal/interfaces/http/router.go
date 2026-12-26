@@ -13,17 +13,18 @@ import (
 // Services are the use cases behind the routes. A struct with named fields
 // reads better at the call site than a long list of positional arguments.
 type Services struct {
-	Resumes   *application.ResumeService
-	Importer  ResumeImporter
-	Tailor    JobTailorer
-	Jobs      JobReader
-	LLM       LLMChecker
-	Ignored   IgnoredTermsStore
-	Usage     UsageReader
-	Letters   CoverLetterWriter
-	Chat      ChatAnswerer
-	Questions QuestionAsker
-	Sessions  SessionManager
+	Resumes     *application.ResumeService
+	Importer    ResumeImporter
+	Tailor      JobTailorer
+	Jobs        JobReader
+	LLM         LLMChecker
+	Ignored     IgnoredTermsStore
+	Usage       UsageReader
+	Letters     CoverLetterWriter
+	Chat        ChatAnswerer
+	Questions   QuestionAsker
+	Sessions    SessionManager
+	Invitations InvitationAccepter
 }
 
 // NewRouter builds the API's routes. Since Go 1.22, http.ServeMux understands
@@ -56,11 +57,14 @@ func NewRouter(s Services, cfg Config) http.Handler {
 	mux.HandleFunc("POST "+sessionPath, sh.post)
 	mux.HandleFunc("GET "+sessionPath, sh.get)
 	mux.HandleFunc("DELETE "+sessionPath, sh.delete)
+	nh := invitationHandlers{invitations: s.Invitations}
+	mux.HandleFunc("POST "+invitationPath, nh.post)
+	mux.HandleFunc("POST "+invitationAcceptPath, nh.accept)
 	if cfg.Front != nil {
 		// The least specific pattern: it gets only what no route above matches.
 		mux.Handle("GET /", cfg.Front)
 	}
-	return secure(identify(mux, cfg.Owner), cfg)
+	return secure(identify(mux, s.Sessions), cfg)
 }
 
 func handleHealth(w http.ResponseWriter, _ *http.Request) {

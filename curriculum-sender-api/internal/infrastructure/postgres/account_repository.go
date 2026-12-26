@@ -14,6 +14,10 @@ import (
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/owner"
 )
 
+// ErrSeveralOwners: more than one Owner has no Account, so nothing says
+// whose data an invitation should hand over.
+var ErrSeveralOwners = errors.New("the data of several owners has no account")
+
 // AccountRepository implements account.Repository. It does not go through
 // asOwner: accounts and invitations are read to find out who the Owner is.
 type AccountRepository struct {

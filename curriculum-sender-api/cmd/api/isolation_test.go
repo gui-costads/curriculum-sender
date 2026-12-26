@@ -61,23 +61,25 @@ func isolationDB(t *testing.T) *pgxpool.Pool {
 func TestRoutes_AnotherOwnersDataDoesNotExist(t *testing.T) {
 	db := isolationDB(t)
 	ctx := context.Background()
-	ada, bia := owner.NewID(), owner.NewID()
-	if _, err := db.Exec(ctx, `INSERT INTO owners VALUES ($1, now()), ($2, now())`, string(ada), string(bia)); err != nil {
-		t.Fatal(err)
-	}
-
-	// Only in this test does a header say who is asking.
-	h := newHandler(db, llm.New(llm.DefaultModel), api.Config{
-		AllowedHosts: []string{"example.com"},
-		Owner:        func(r *http.Request) (owner.ID, error) { return owner.ParseID(r.Header.Get("X-Test-Owner")) },
-	})
+	ada, bia := signUp(t, db, "ada"), signUp(t, db, "bia")
+	h := newHandler(db, llm.New(llm.DefaultModel), api.Config{AllowedHosts: []string{"example.com"}})
+	cookies := map[owner.ID]*http.Cookie{} // each one's session, as the browser keeps it
 	as := func(id owner.ID, method, path, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
-		req.Header.Set("X-Test-Owner", string(id))
 		req.Header.Set("Content-Type", "application/json")
+		if c := cookies[id]; c != nil {
+			req.AddCookie(c)
+		}
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		return rec
+	}
+	for id, who := range map[owner.ID]string{ada: "ada", bia: "bia"} {
+		rec := as(id, "POST", "/api/session", `{"email":"`+who+`@example.com","password":"cavalo bateria `+who+`"}`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s signing in: %d %s", who, rec.Code, rec.Body)
+		}
+		cookies[id] = rec.Result().Cookies()[0]
 	}
 
 	const adasResume = `{"name":"Ada Lovelace","experiences":[{"company":"SecretCorp","role":"Dev","startDate":"2024-01","endDate":null,"highlights":["Built X"]}]}`

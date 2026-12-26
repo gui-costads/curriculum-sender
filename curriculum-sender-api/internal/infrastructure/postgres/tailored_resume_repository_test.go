@@ -3,7 +3,6 @@
 package postgres
 
 import (
-	"context"
 	"reflect"
 	"testing"
 	"time"
@@ -20,7 +19,7 @@ import (
 // ResumeVersion and a JobPosting.
 func savedParents(t *testing.T, db *pgxpool.Pool) (job.Posting, resume.Version) {
 	t.Helper()
-	ctx := context.Background()
+	ctx := asTestOwner()
 	v, err := resume.FirstVersion(sample(t, "Ada"), savedAt)
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +58,7 @@ func sampleTailored(t *testing.T, id string, p job.Posting, v resume.Version, at
 func TestTailoredResumeRepository_SaveAndListByPosting(t *testing.T) {
 	db := newTestDB(t)
 	repo := NewTailoredResumeRepository(db)
-	ctx := context.Background()
+	ctx := asTestOwner()
 	p, v := savedParents(t, db)
 
 	older := sampleTailored(t, "6f1c3e1a-0000-4000-8000-000000000001", p, v, savedAt)
@@ -92,7 +91,7 @@ func TestTailoredResumeRepository_SaveAndListByPosting(t *testing.T) {
 func TestTailoredResumeRepository_Usage(t *testing.T) {
 	db := newTestDB(t)
 	repo := NewTailoredResumeRepository(db)
-	ctx := context.Background()
+	ctx := asTestOwner()
 	p, v := savedParents(t, db)
 
 	known := usage.Usage{Model: "claude-haiku-5-5", InputTokens: 9000, OutputTokens: 3000, CostMicroUSD: 2400, CostKnown: true}
@@ -125,7 +124,7 @@ func TestTailoredResumeRepository_ListByPostingWhenNone(t *testing.T) {
 	db := newTestDB(t)
 	p, _ := savedParents(t, db)
 
-	got, err := NewTailoredResumeRepository(db).ListByPosting(context.Background(), p.ID())
+	got, err := NewTailoredResumeRepository(db).ListByPosting(asTestOwner(), p.ID())
 	if err != nil || len(got) != 0 {
 		t.Errorf("got %v, %v; want empty, nil", got, err)
 	}
@@ -137,7 +136,7 @@ func TestTailoredResumeRepository_RejectsUnknownPosting(t *testing.T) {
 	u, _ := job.ParseURL("https://jobs.example.com/never-saved")
 	ghost := job.NewPosting(u, "", "", savedAt)
 
-	err := NewTailoredResumeRepository(db).Save(context.Background(), sampleTailored(t, "6f1c3e1a-0000-4000-8000-000000000003", ghost, v, savedAt))
+	err := NewTailoredResumeRepository(db).Save(asTestOwner(), sampleTailored(t, "6f1c3e1a-0000-4000-8000-000000000003", ghost, v, savedAt))
 	if err == nil {
 		t.Error("saving a TailoredResume for a posting that does not exist must fail (foreign key)")
 	}
@@ -145,7 +144,7 @@ func TestTailoredResumeRepository_RejectsUnknownPosting(t *testing.T) {
 
 func TestJobRepository_FindByIDAndList(t *testing.T) {
 	repo := NewJobRepository(newTestDB(t))
-	ctx := context.Background()
+	ctx := asTestOwner()
 
 	if _, err := repo.FindByID(ctx, job.NewID()); err != job.ErrNotFound {
 		t.Errorf("FindByID missing: err = %v, want ErrNotFound", err)
@@ -178,7 +177,7 @@ func TestJobRepository_FindByIDAndList(t *testing.T) {
 func TestTailoredResumeRepository_Guidance(t *testing.T) {
 	db := newTestDB(t)
 	repo := NewTailoredResumeRepository(db)
-	ctx := context.Background()
+	ctx := asTestOwner()
 	p, v := savedParents(t, db)
 	g := []tailoring.Guidance{{Question: "O que destacar?", Answer: "A API de \"cobrança\"."}}
 	without := sampleTailored(t, "6f1c3e1a-0000-4000-8000-000000000021", p, v, savedAt)

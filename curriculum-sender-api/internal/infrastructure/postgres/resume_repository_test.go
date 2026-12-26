@@ -7,7 +7,6 @@
 package postgres
 
 import (
-	"context"
 	"errors"
 	"reflect"
 	"testing"
@@ -36,14 +35,14 @@ var savedAt = time.Date(2026, 12, 5, 10, 30, 15, 123456000, time.UTC)
 func TestResumeRepository_LatestWhenEmpty(t *testing.T) {
 	repo := NewResumeRepository(newTestDB(t))
 
-	if _, err := repo.Latest(context.Background()); !errors.Is(err, resume.ErrNotFound) {
+	if _, err := repo.Latest(asTestOwner()); !errors.Is(err, resume.ErrNotFound) {
 		t.Errorf("error = %v, want ErrNotFound", err)
 	}
 }
 
 func TestResumeRepository_SaveAndLatest(t *testing.T) {
 	repo := NewResumeRepository(newTestDB(t))
-	ctx := context.Background()
+	ctx := asTestOwner()
 
 	v1, _ := resume.FirstVersion(sample(t, "Ada"), savedAt)
 	v2, _ := v1.Next(sample(t, "Ada King"), savedAt.Add(time.Hour))
@@ -67,7 +66,7 @@ func TestResumeRepository_SaveAndLatest(t *testing.T) {
 
 func TestResumeRepository_DuplicateNumberIsConflict(t *testing.T) {
 	repo := NewResumeRepository(newTestDB(t))
-	ctx := context.Background()
+	ctx := asTestOwner()
 	v1, _ := resume.FirstVersion(sample(t, "Ada"), savedAt)
 
 	if err := repo.Save(ctx, v1); err != nil {
@@ -80,7 +79,7 @@ func TestResumeRepository_DuplicateNumberIsConflict(t *testing.T) {
 
 func TestResumeRepository_ByNumber(t *testing.T) {
 	repo := NewResumeRepository(newTestDB(t))
-	ctx := context.Background()
+	ctx := asTestOwner()
 	v1, _ := resume.FirstVersion(sample(t, "Ada"), savedAt)
 	v2, _ := v1.Next(sample(t, "Ada King"), savedAt.Add(time.Hour))
 	for _, v := range []resume.Version{v1, v2} {

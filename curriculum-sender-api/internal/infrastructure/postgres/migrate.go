@@ -2,18 +2,33 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// ErrBackupNotConfirmed: a migration rewrites existing data and nobody said
+// there is a backup.
+var ErrBackupNotConfirmed = errors.New("this migration changes existing data: make a backup first (see README)")
+
+// backupMarker, as the first line of a migration, makes Migrate ask for a
+// confirmed backup when the database already has data.
+var backupMarker = []byte("-- requires-backup")
 
 // Migrate applies, in name order, every *.sql file in migrations that has not
 // been applied yet, recording each one in schema_migrations. Each file runs in
 // its own transaction: if it fails, nothing from that file is kept.
-func Migrate(ctx context.Context, db *pgxpool.Pool, migrations fs.FS) error {
+//
+// backupOf names the migration the Owner made a backup for. It is a name and
+// not a yes/no so that a setting forgotten in .env does not also approve the
+// next migration that needs a backup.
+func Migrate(ctx context.Context, db *pgxpool.Pool, migrations fs.FS, backupOf string) error {
 	_, err := db.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
 		name       text        PRIMARY KEY,
 		applied_at timestamptz NOT NULL DEFAULT now()
@@ -27,14 +42,14 @@ func Migrate(ctx context.Context, db *pgxpool.Pool, migrations fs.FS) error {
 		return err
 	}
 	for _, name := range files {
-		if err := applyOnce(ctx, db, migrations, name); err != nil {
+		if err := applyOnce(ctx, db, migrations, name, backupOf); err != nil {
 			return fmt.Errorf("migration %s: %w", name, err)
 		}
 	}
 	return nil
 }
 
-func applyOnce(ctx context.Context, db *pgxpool.Pool, migrations fs.FS, name string) error {
+func applyOnce(ctx context.Context, db *pgxpool.Pool, migrations fs.FS, name, backupOf string) error {
 	var applied bool
 	err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE name = $1)`, name).Scan(&applied)
 	if err != nil || applied {
@@ -52,6 +67,13 @@ func applyOnce(ctx context.Context, db *pgxpool.Pool, migrations fs.FS, name str
 	}
 	defer tx.Rollback(ctx) // no-op after a successful Commit
 
+	if bytes.HasPrefix(sql, backupMarker) && backupOf != name {
+		if hasData, err := hasSavedData(ctx, tx); err != nil {
+			return err
+		} else if hasData {
+			return ErrBackupNotConfirmed
+		}
+	}
 	if _, err := tx.Exec(ctx, string(sql)); err != nil {
 		return err
 	}
@@ -59,4 +81,11 @@ func applyOnce(ctx context.Context, db *pgxpool.Pool, migrations fs.FS, name str
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// hasSavedData reports whether there is anything a failed migration could
+// lose: a saved resume or a job.
+func hasSavedData(ctx context.Context, tx pgx.Tx) (has bool, err error) {
+	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM resume_versions) OR EXISTS (SELECT 1 FROM job_postings)`).Scan(&has)
+	return has, err
 }

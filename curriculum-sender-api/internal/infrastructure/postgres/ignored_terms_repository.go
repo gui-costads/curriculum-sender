@@ -11,7 +11,7 @@ import (
 )
 
 // IgnoredTermsRepository implements tailoring.IgnoredTermsRepository on the
-// coverage_ignored_terms table: one row per term.
+// coverage_ignored_terms table: one row per Owner and term.
 type IgnoredTermsRepository struct {
 	db *pgxpool.Pool
 }
@@ -21,12 +21,16 @@ func NewIgnoredTermsRepository(db *pgxpool.Pool) *IgnoredTermsRepository {
 }
 
 func (r *IgnoredTermsRepository) Get(ctx context.Context) (tailoring.IgnoredTerms, error) {
-	rows, err := r.db.Query(ctx, `SELECT term FROM coverage_ignored_terms`)
-	if err != nil {
-		return tailoring.IgnoredTerms{}, fmt.Errorf("reading ignored terms: %w", err)
-	}
-	// CollectRows reads every row with the given function and closes rows.
-	terms, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	var terms []string
+	err := asOwner(ctx, r.db, func(tx pgx.Tx, ownerID string) error {
+		rows, err := tx.Query(ctx, `SELECT term FROM coverage_ignored_terms WHERE owner_id = $1`, ownerID)
+		if err != nil {
+			return err
+		}
+		// CollectRows reads every row with the given function and closes rows.
+		terms, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	})
 	if err != nil {
 		return tailoring.IgnoredTerms{}, fmt.Errorf("reading ignored terms: %w", err)
 	}
@@ -38,21 +42,18 @@ func (r *IgnoredTermsRepository) Get(ctx context.Context) (tailoring.IgnoredTerm
 // Save replaces the list in one transaction: a failure halfway keeps the
 // old list instead of leaving half of it.
 func (r *IgnoredTermsRepository) Save(ctx context.Context, t tailoring.IgnoredTerms) error {
-	tx, err := r.db.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("saving ignored terms: %w", err)
-	}
-	defer tx.Rollback(ctx) // no-op after Commit
-
-	if _, err := tx.Exec(ctx, `DELETE FROM coverage_ignored_terms`); err != nil {
-		return fmt.Errorf("saving ignored terms: %w", err)
-	}
-	for _, term := range t.Terms() {
-		if _, err := tx.Exec(ctx, `INSERT INTO coverage_ignored_terms (term) VALUES ($1)`, term); err != nil {
-			return fmt.Errorf("saving ignored terms: %w", err)
+	err := asOwner(ctx, r.db, func(tx pgx.Tx, ownerID string) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM coverage_ignored_terms WHERE owner_id = $1`, ownerID); err != nil {
+			return err
 		}
-	}
-	if err := tx.Commit(ctx); err != nil {
+		for _, term := range t.Terms() {
+			if _, err := tx.Exec(ctx, `INSERT INTO coverage_ignored_terms (owner_id, term) VALUES ($1, $2)`, ownerID, term); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		return fmt.Errorf("saving ignored terms: %w", err)
 	}
 	return nil

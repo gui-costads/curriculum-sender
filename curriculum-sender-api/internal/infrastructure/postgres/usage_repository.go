@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
@@ -41,29 +42,33 @@ func (r *UsageRepository) save(ctx context.Context, table string, u usage.Usage,
 	if u.CostKnown {
 		cost = &u.CostMicroUSD
 	}
-	_, err := r.db.Exec(ctx,
-		`INSERT INTO `+table+` (created_at, usage_model, input_tokens, output_tokens, cost_micro_usd)
-		 VALUES ($1, $2, $3, $4, $5)`,
-		at.UTC(), u.Model, u.InputTokens, u.OutputTokens, cost)
+	err := asOwner(ctx, r.db, func(tx pgx.Tx, ownerID string) error {
+		_, err := tx.Exec(ctx,
+			`INSERT INTO `+table+` (owner_id, created_at, usage_model, input_tokens, output_tokens, cost_micro_usd)
+			 VALUES ($1, $2, $3, $4, $5, $6)`,
+			ownerID, at.UTC(), u.Model, u.InputTokens, u.OutputTokens, cost)
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("saving usage in %s: %w", table, err)
 	}
 	return nil
 }
 
-// monthlyTotalsSQL groups everything paid for by UTC month, most recent first. A generation saved before usage was recorded has NULL tokens and
+// monthlyTotalsSQL groups everything one Owner ($1) spent by UTC month, most
+// recent first. A generation saved before usage was recorded has NULL tokens and
 // cost: it counts as a generation whose cost is unknown.
 const monthlyTotalsSQL = `
 WITH entries AS (
-    SELECT created_at, 'generation' AS kind, input_tokens, output_tokens, cost_micro_usd FROM tailored_resumes
+    SELECT created_at, 'generation' AS kind, input_tokens, output_tokens, cost_micro_usd FROM tailored_resumes WHERE owner_id = $1
     UNION ALL
-    SELECT created_at, 'import', input_tokens, output_tokens, cost_micro_usd FROM import_usages
+    SELECT created_at, 'import', input_tokens, output_tokens, cost_micro_usd FROM import_usages WHERE owner_id = $1
     UNION ALL
-    SELECT created_at, 'letter', input_tokens, output_tokens, cost_micro_usd FROM cover_letters
+    SELECT created_at, 'letter', input_tokens, output_tokens, cost_micro_usd FROM cover_letters WHERE owner_id = $1
     UNION ALL
-    SELECT created_at, 'chat', input_tokens, output_tokens, cost_micro_usd FROM chat_usages
+    SELECT created_at, 'chat', input_tokens, output_tokens, cost_micro_usd FROM chat_usages WHERE owner_id = $1
     UNION ALL
-    SELECT created_at, 'questions', input_tokens, output_tokens, cost_micro_usd FROM question_usages
+    SELECT created_at, 'questions', input_tokens, output_tokens, cost_micro_usd FROM question_usages WHERE owner_id = $1
 )
 SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM') AS month,
        count(*) FILTER (WHERE kind = 'generation'),
@@ -80,20 +85,19 @@ GROUP BY month
 ORDER BY month DESC`
 
 func (r *UsageRepository) MonthlyTotals(ctx context.Context) ([]usage.MonthlyTotal, error) {
-	rows, err := r.db.Query(ctx, monthlyTotalsSQL)
-	if err != nil {
-		return nil, fmt.Errorf("reading monthly usage: %w", err)
-	}
-	defer rows.Close()
 	var totals []usage.MonthlyTotal
-	for rows.Next() {
-		var m usage.MonthlyTotal
-		if err := rows.Scan(&m.Month, &m.Generations, &m.Imports, &m.CoverLetters, &m.ChatAnswers, &m.QuestionRounds, &m.InputTokens, &m.OutputTokens, &m.CostMicroUSD, &m.UnknownCost); err != nil {
-			return nil, fmt.Errorf("reading monthly usage: %w", err)
+	err := asOwner(ctx, r.db, func(tx pgx.Tx, ownerID string) error {
+		rows, err := tx.Query(ctx, monthlyTotalsSQL, ownerID)
+		if err != nil {
+			return err
 		}
-		totals = append(totals, m)
-	}
-	if err := rows.Err(); err != nil {
+		totals, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (m usage.MonthlyTotal, err error) {
+			err = row.Scan(&m.Month, &m.Generations, &m.Imports, &m.CoverLetters, &m.ChatAnswers, &m.QuestionRounds, &m.InputTokens, &m.OutputTokens, &m.CostMicroUSD, &m.UnknownCost)
+			return m, err
+		})
+		return err
+	})
+	if err != nil {
 		return nil, fmt.Errorf("reading monthly usage: %w", err)
 	}
 	return totals, nil

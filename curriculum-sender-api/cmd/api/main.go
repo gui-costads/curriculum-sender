@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/application"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/owner"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/docx"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/fetcher"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/llm"
@@ -62,40 +63,36 @@ func run() error {
 	if err := db.Ping(ctx); err != nil {
 		return fmt.Errorf("connecting to Postgres: %w", err)
 	}
-	if err := postgres.Migrate(ctx, db, migrations.FS); err != nil {
+	// Before anything else: a user that ignores row-level security would
+	// disable the database's half of the isolation between Owners.
+	if err := postgres.CheckRole(ctx, db); err != nil {
+		return err
+	}
+	if err := postgres.Migrate(ctx, db, migrations.FS, os.Getenv("MIGRATE_AFTER_BACKUP")); err != nil {
+		if errors.Is(err, postgres.ErrBackupNotConfirmed) {
+			return fmt.Errorf("%w; then start once with MIGRATE_AFTER_BACKUP set to the migration's file name", err)
+		}
 		return err
 	}
 
-	// Wiring: concrete adapter -> use case -> HTTP. Only main knows all three.
-	resumeRepo := postgres.NewResumeRepository(db)
-	resumes := application.NewResumeService(resumeRepo, time.Now)
-	jobRepo := postgres.NewJobRepository(db)
-	tailoredRepo := postgres.NewTailoredResumeRepository(db)
-	// One Claude client serves both ports (tailoring and import). It reads
+	// One Claude client serves every port that needs it. It reads
 	// ANTHROPIC_API_KEY (or an `ant auth login` profile) by itself.
 	model := envOr("ANTHROPIC_MODEL", llm.DefaultModel)
 	claude := llm.New(model)
 	// A missing key would otherwise show up only on the first job sent.
 	go checkClaude(ctx, claude, model)
-	jobFetcher := fetcher.New()
-	tailoringSvc := application.NewTailoringService(
-		resumeRepo, jobRepo, jobFetcher,
-		claude, tailoredRepo, time.Now,
-	)
-	usageRepo := postgres.NewUsageRepository(db)
-	letterRepo := postgres.NewCoverLetterRepository(db)
-	jobs := application.NewJobService(jobRepo, tailoredRepo, resumeRepo, postgres.NewIgnoredTermsRepository(db), letterRepo)
-	letters := application.NewCoverLetterService(jobRepo, tailoredRepo, resumeRepo, claude, letterRepo, time.Now)
-	chat := application.NewChatService(jobRepo, tailoredRepo, resumeRepo, letterRepo, claude, usageRepo, time.Now)
-	questions := application.NewQuestionService(resumeRepo, jobFetcher, claude, usageRepo, time.Now)
-	// docx.Text is a plain function: it is the dependency itself.
-	importer := application.NewImportService(claude, docx.Text, usageRepo, time.Now)
 
-	srv := newServer(addr, api.NewRouter(
-		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude, Ignored: jobs, Usage: application.NewUsageService(usageRepo), Letters: letters, Chat: chat, Questions: questions},
+	// There is no login yet: every request acts as the only Owner.
+	sole, err := postgres.NewOwnerRepository(db).Sole(ctx, time.Now())
+	if err != nil {
+		return err
+	}
+	srv := newServer(addr, newHandler(db, claude, api.Config{
+		AllowedHosts: allowedHosts,
 		// The front built into the binary (npm run build:api), same origin.
-		api.Config{AllowedHosts: allowedHosts, Front: web.New(web.Built())},
-	))
+		Front: web.New(web.Built()),
+		Owner: func(*http.Request) (owner.ID, error) { return sole, nil },
+	}))
 
 	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
 		slog.Warn("the API is reachable from other machines and has no login: anyone who reaches it acts as the Owner", "host", host)
@@ -124,6 +121,33 @@ func run() error {
 		return err
 	}
 	return nil
+}
+
+// newHandler wires concrete adapter -> use case -> HTTP. It is separate from
+// run so the isolation test exercises the same wiring as the real server.
+func newHandler(db *pgxpool.Pool, claude *llm.Claude, cfg api.Config) http.Handler {
+	resumeRepo := postgres.NewResumeRepository(db)
+	resumes := application.NewResumeService(resumeRepo, time.Now)
+	jobRepo := postgres.NewJobRepository(db)
+	tailoredRepo := postgres.NewTailoredResumeRepository(db)
+	jobFetcher := fetcher.New()
+	tailoringSvc := application.NewTailoringService(
+		resumeRepo, jobRepo, jobFetcher,
+		claude, tailoredRepo, time.Now,
+	)
+	usageRepo := postgres.NewUsageRepository(db)
+	letterRepo := postgres.NewCoverLetterRepository(db)
+	jobs := application.NewJobService(jobRepo, tailoredRepo, resumeRepo, postgres.NewIgnoredTermsRepository(db), letterRepo)
+	letters := application.NewCoverLetterService(jobRepo, tailoredRepo, resumeRepo, claude, letterRepo, time.Now)
+	chat := application.NewChatService(jobRepo, tailoredRepo, resumeRepo, letterRepo, claude, usageRepo, time.Now)
+	questions := application.NewQuestionService(resumeRepo, jobFetcher, claude, usageRepo, time.Now)
+	// docx.Text is a plain function: it is the dependency itself.
+	importer := application.NewImportService(claude, docx.Text, usageRepo, time.Now)
+
+	return api.NewRouter(
+		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude, Ignored: jobs, Usage: application.NewUsageService(usageRepo), Letters: letters, Chat: chat, Questions: questions},
+		cfg,
+	)
 }
 
 // listenAddr is where the API listens: HTTP_HOST and HTTP_PORT. Only this

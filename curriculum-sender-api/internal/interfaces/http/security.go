@@ -1,11 +1,14 @@
 package http
 
 import (
+	"log/slog"
 	"mime"
 	"net"
 	"net/http"
 	"slices"
 	"strings"
+
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/owner"
 )
 
 // There is no login (ADR 0001): whoever reaches the API is the Owner. So the
@@ -25,6 +28,28 @@ type Config struct {
 	// Front, if set, serves the built Angular app on every path the API
 	// does not own (web.New). It sets its own Content-Security-Policy.
 	Front http.Handler
+	// Owner says whose data a request reads and writes. Without it every
+	// use case that needs an Owner fails (owner.ErrMissing).
+	Owner func(*http.Request) (owner.ID, error)
+}
+
+// identify makes the API routes act as the request's Owner; the health check
+// and the front's files belong to nobody. Identification that fails stops
+// the request here.
+func identify(next http.Handler, find func(*http.Request) (owner.ID, error)) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if find == nil || !strings.HasPrefix(r.URL.Path, "/api/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		id, err := find(r)
+		if err != nil {
+			slog.Error("identifying the owner", "error", err)
+			writeError(w, http.StatusInternalServerError, "internal error", nil)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(owner.NewContext(r.Context(), id)))
+	})
 }
 
 // secure wraps the routes, outermost first: headers on every response, then

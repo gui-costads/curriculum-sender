@@ -45,7 +45,7 @@ jobs:
           --health-retries 10
 
     env:
-      DATABASE_URL_TEST: postgres://ci:ci@localhost:5432/curriculum_sender_test?sslmode=disable
+      DATABASE_URL_TEST: postgres://app:app@localhost:5432/curriculum_sender_test?sslmode=disable
 
     steps:
       # Actions are pinned to a full commit SHA, not a tag: a tag can be moved
@@ -68,6 +68,16 @@ jobs:
 
       - name: go vet
         run: go vet -tags=integration ./...
+
+      # The image's own user is a superuser, which ignores row-level security:
+      # the isolation tests need an ordinary one, like a real installation.
+      - name: Ordinary database user
+        env:
+          PGPASSWORD: ci
+        run: >-
+          psql -h localhost -U ci -d curriculum_sender_test -v ON_ERROR_STOP=1
+          -c "CREATE USER app WITH PASSWORD 'app'"
+          -c "ALTER DATABASE curriculum_sender_test OWNER TO app"
 
       - name: Unit and integration tests
         run: go test -tags=integration ./...

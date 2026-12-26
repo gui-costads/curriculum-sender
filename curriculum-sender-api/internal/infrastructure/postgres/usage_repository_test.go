@@ -3,7 +3,6 @@
 package postgres
 
 import (
-	"context"
 	"reflect"
 	"testing"
 	"time"
@@ -14,7 +13,7 @@ import (
 
 func TestUsageRepository_MonthlyTotals(t *testing.T) {
 	db := newTestDB(t)
-	ctx := context.Background()
+	ctx := asTestOwner()
 	repo := NewUsageRepository(db)
 
 	if got, err := repo.MonthlyTotals(ctx); err != nil || len(got) != 0 {
@@ -64,7 +63,7 @@ func TestUsageRepository_MonthlyTotals(t *testing.T) {
 // last day in São Paulo (UTC-3) is already the next month.
 func TestUsageRepository_MonthIsUTC(t *testing.T) {
 	repo := NewUsageRepository(newTestDB(t))
-	ctx := context.Background()
+	ctx := asTestOwner()
 	sp := time.FixedZone("UTC-3", -3*60*60)
 	u := usage.Usage{Model: "claude-haiku-5-5", InputTokens: 1, OutputTokens: 1, CostMicroUSD: 1, CostKnown: true}
 	if err := repo.SaveImport(ctx, u, time.Date(2026, 11, 30, 22, 0, 0, 0, sp)); err != nil {
@@ -79,7 +78,7 @@ func TestUsageRepository_MonthIsUTC(t *testing.T) {
 // Chat answers are not saved, but they were paid for: they count too.
 func TestUsageRepository_CountsChatAnswers(t *testing.T) {
 	db := newTestDB(t)
-	ctx := context.Background()
+	ctx := asTestOwner()
 	repo := NewUsageRepository(db)
 	at := time.Date(2026, 12, 21, 18, 0, 0, 0, time.UTC)
 	known := usage.Usage{Model: "claude-haiku-5-5", InputTokens: 4000, OutputTokens: 200, CostMicroUSD: 500, CostKnown: true}
@@ -103,7 +102,7 @@ func TestUsageRepository_CountsChatAnswers(t *testing.T) {
 // The questions asked before generating are not saved, but they cost money.
 func TestUsageRepository_CountsQuestionRounds(t *testing.T) {
 	repo := NewUsageRepository(newTestDB(t))
-	ctx := context.Background()
+	ctx := asTestOwner()
 	u := usage.Usage{Model: "claude-haiku-5-5", InputTokens: 2000, OutputTokens: 300, CostMicroUSD: 350, CostKnown: true}
 	if err := repo.SaveQuestions(ctx, u, time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatalf("SaveQuestions: %v", err)

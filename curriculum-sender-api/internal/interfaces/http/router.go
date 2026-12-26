@@ -55,7 +55,7 @@ func NewRouter(s Services, cfg Config) http.Handler {
 		// The least specific pattern: it gets only what no route above matches.
 		mux.Handle("GET /", cfg.Front)
 	}
-	return secure(mux, cfg)
+	return secure(identify(mux, cfg.Owner), cfg)
 }
 
 func handleHealth(w http.ResponseWriter, _ *http.Request) {

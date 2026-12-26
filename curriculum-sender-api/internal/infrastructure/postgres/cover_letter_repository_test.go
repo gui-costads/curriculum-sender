@@ -3,7 +3,6 @@
 package postgres
 
 import (
-	"context"
 	"reflect"
 	"testing"
 	"time"
@@ -14,7 +13,7 @@ import (
 
 func TestCoverLetterRepository_SaveAndLatest(t *testing.T) {
 	db := newTestDB(t)
-	ctx := context.Background()
+	ctx := asTestOwner()
 	p, v := savedParents(t, db)
 	tailored := NewTailoredResumeRepository(db)
 	first := sampleTailored(t, "6f1c3e1a-0000-4000-8000-000000000031", p, v, savedAt)
@@ -62,7 +61,7 @@ func TestCoverLetterRepository_SaveAndLatest(t *testing.T) {
 // Letters cost money too: they count in the month's total.
 func TestUsageRepository_CountsCoverLetters(t *testing.T) {
 	db := newTestDB(t)
-	ctx := context.Background()
+	ctx := asTestOwner()
 	p, v := savedParents(t, db)
 	tr := sampleTailored(t, "6f1c3e1a-0000-4000-8000-000000000051", p, v, savedAt)
 	if err := NewTailoredResumeRepository(db).Save(ctx, tr); err != nil {

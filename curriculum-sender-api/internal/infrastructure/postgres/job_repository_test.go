@@ -3,7 +3,6 @@
 package postgres
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
@@ -24,14 +23,14 @@ func TestJobRepository_FindByURLWhenMissing(t *testing.T) {
 	repo := NewJobRepository(newTestDB(t))
 	u, _ := job.ParseURL("https://jobs.example.com/vaga/1")
 
-	if _, err := repo.FindByURL(context.Background(), u); !errors.Is(err, job.ErrNotFound) {
+	if _, err := repo.FindByURL(asTestOwner(), u); !errors.Is(err, job.ErrNotFound) {
 		t.Errorf("error = %v, want ErrNotFound", err)
 	}
 }
 
 func TestJobRepository_SaveAndFindByURL(t *testing.T) {
 	repo := NewJobRepository(newTestDB(t))
-	ctx := context.Background()
+	ctx := asTestOwner()
 	p := samplePosting(t, "https://jobs.example.com/vaga/1")
 
 	if err := repo.Save(ctx, p); err != nil {
@@ -55,7 +54,7 @@ func TestJobRepository_SaveAndFindByURL(t *testing.T) {
 
 func TestJobRepository_SameURLTwiceIsConflict(t *testing.T) {
 	repo := NewJobRepository(newTestDB(t))
-	ctx := context.Background()
+	ctx := asTestOwner()
 
 	if err := repo.Save(ctx, samplePosting(t, "https://jobs.example.com/vaga/1")); err != nil {
 		t.Fatalf("first save: %v", err)

@@ -47,11 +47,14 @@ func (r *CoverLetterRepository) Save(ctx context.Context, c tailoring.CoverLette
 		return fmt.Errorf("encoding cover letter %s: %w", c.ID(), err)
 	}
 	model, input, output, cost := usageColumns(c.Usage())
-	_, err = r.db.Exec(ctx,
-		`INSERT INTO cover_letters (id, tailored_resume_id, content, created_at,
-		                            usage_model, input_tokens, output_tokens, cost_micro_usd)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-		string(c.ID()), string(c.TailoredResumeID()), raw, c.CreatedAt(), model, input, output, cost)
+	err = asOwner(ctx, r.db, func(tx pgx.Tx, ownerID string) error {
+		_, err := tx.Exec(ctx,
+			`INSERT INTO cover_letters (owner_id, id, tailored_resume_id, content, created_at,
+			                            usage_model, input_tokens, output_tokens, cost_micro_usd)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+			ownerID, string(c.ID()), string(c.TailoredResumeID()), raw, c.CreatedAt(), model, input, output, cost)
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("saving cover letter %s: %w", c.ID(), err)
 	}
@@ -70,40 +73,20 @@ func (r *CoverLetterRepository) LatestByTailoredResumes(ctx context.Context, ids
 	for i, id := range ids {
 		keys[i] = string(id)
 	}
-	rows, err := r.db.Query(ctx,
-		`SELECT DISTINCT ON (tailored_resume_id)
+	var letters []tailoring.CoverLetter
+	err := asOwner(ctx, r.db, func(tx pgx.Tx, ownerID string) error {
+		rows, err := tx.Query(ctx,
+			`SELECT DISTINCT ON (tailored_resume_id)
 		        id::text, tailored_resume_id::text, content, created_at,
 		        usage_model, input_tokens, output_tokens, cost_micro_usd
-		   FROM cover_letters WHERE tailored_resume_id = ANY($1::uuid[])
+		   FROM cover_letters WHERE owner_id = $1 AND tailored_resume_id = ANY($2::uuid[])
 		  ORDER BY tailored_resume_id, created_at DESC, id`,
-		keys)
-	if err != nil {
-		return nil, fmt.Errorf("reading cover letters: %w", err)
-	}
-	letters, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (tailoring.CoverLetter, error) {
-		var (
-			id, tailoredID      string
-			raw                 []byte
-			createdAt           time.Time
-			model               *string
-			input, output, cost *int64
-		)
-		if err := row.Scan(&id, &tailoredID, &raw, &createdAt, &model, &input, &output, &cost); err != nil {
-			return tailoring.CoverLetter{}, err
+			ownerID, keys)
+		if err != nil {
+			return err
 		}
-		var content letterContent
-		if err := json.Unmarshal(raw, &content); err != nil {
-			return tailoring.CoverLetter{}, fmt.Errorf("decoding cover letter %s: %w", id, err)
-		}
-		paragraphs := make([]tailoring.Paragraph, len(content.Paragraphs))
-		for i, p := range content.Paragraphs {
-			sources := make([]tailoring.HighlightRef, len(p.Sources))
-			for j, s := range p.Sources {
-				sources[j] = s.Ref()
-			}
-			paragraphs[i] = tailoring.Paragraph{Text: p.Text, Sources: sources}
-		}
-		return tailoring.RestoreCoverLetter(id, tailoredID, paragraphs, createdAt.UTC(), usageFromColumns(model, input, output, cost))
+		letters, err = pgx.CollectRows(rows, scanLetter)
+		return err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("reading cover letters: %w", err)
@@ -112,4 +95,31 @@ func (r *CoverLetterRepository) LatestByTailoredResumes(ctx context.Context, ids
 		out[c.TailoredResumeID()] = c
 	}
 	return out, nil
+}
+
+// scanLetter reads one row of LatestByTailoredResumes.
+func scanLetter(row pgx.CollectableRow) (tailoring.CoverLetter, error) {
+	var (
+		id, tailoredID      string
+		raw                 []byte
+		createdAt           time.Time
+		model               *string
+		input, output, cost *int64
+	)
+	if err := row.Scan(&id, &tailoredID, &raw, &createdAt, &model, &input, &output, &cost); err != nil {
+		return tailoring.CoverLetter{}, err
+	}
+	var content letterContent
+	if err := json.Unmarshal(raw, &content); err != nil {
+		return tailoring.CoverLetter{}, fmt.Errorf("decoding cover letter %s: %w", id, err)
+	}
+	paragraphs := make([]tailoring.Paragraph, len(content.Paragraphs))
+	for i, p := range content.Paragraphs {
+		sources := make([]tailoring.HighlightRef, len(p.Sources))
+		for j, s := range p.Sources {
+			sources[j] = s.Ref()
+		}
+		paragraphs[i] = tailoring.Paragraph{Text: p.Text, Sources: sources}
+	}
+	return tailoring.RestoreCoverLetter(id, tailoredID, paragraphs, createdAt.UTC(), usageFromColumns(model, input, output, cost))
 }

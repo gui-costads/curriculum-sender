@@ -3,7 +3,6 @@
 package postgres
 
 import (
-	"context"
 	"reflect"
 	"testing"
 
@@ -11,7 +10,7 @@ import (
 )
 
 func TestIgnoredTermsRepository(t *testing.T) {
-	ctx := context.Background()
+	ctx := asTestOwner()
 	repo := NewIgnoredTermsRepository(newTestDB(t))
 	list := func(terms ...string) tailoring.IgnoredTerms {
 		l, err := tailoring.NewIgnoredTerms(terms)

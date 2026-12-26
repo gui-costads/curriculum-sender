@@ -26,14 +26,15 @@ func NewResumeRepository(db *pgxpool.Pool) *ResumeRepository {
 	return &ResumeRepository{db: db}
 }
 
-const selectVersion = `SELECT number, content, created_at FROM resume_versions`
+// $1 is always the Owner.
+const selectVersion = `SELECT number, content, created_at FROM resume_versions WHERE owner_id = $1`
 
 func (r *ResumeRepository) Latest(ctx context.Context) (resume.Version, error) {
 	return r.findOne(ctx, selectVersion+` ORDER BY number DESC LIMIT 1`)
 }
 
 func (r *ResumeRepository) ByNumber(ctx context.Context, number int) (resume.Version, error) {
-	v, err := r.findOne(ctx, selectVersion+` WHERE number = $1`, number)
+	v, err := r.findOne(ctx, selectVersion+` AND number = $2`, number)
 	if errors.Is(err, resume.ErrNotFound) {
 		return resume.Version{}, resume.ErrVersionNotFound
 	}
@@ -46,7 +47,9 @@ func (r *ResumeRepository) findOne(ctx context.Context, query string, args ...an
 		content   []byte
 		createdAt time.Time
 	)
-	err := r.db.QueryRow(ctx, query, args...).Scan(&number, &content, &createdAt)
+	err := asOwner(ctx, r.db, func(tx pgx.Tx, ownerID string) error {
+		return tx.QueryRow(ctx, query, append([]any{ownerID}, args...)...).Scan(&number, &content, &createdAt)
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return resume.Version{}, resume.ErrNotFound
 	}
@@ -67,12 +70,15 @@ func (r *ResumeRepository) Save(ctx context.Context, v resume.Version) error {
 		return err
 	}
 
-	// $1, $2, $3 are parameters: pgx sends the values separately from the SQL,
+	// $1, $2... are parameters: pgx sends the values separately from the SQL,
 	// which prevents SQL injection.
-	_, err = r.db.Exec(ctx,
-		`INSERT INTO resume_versions (number, content, created_at) VALUES ($1, $2, $3)`,
-		v.Number(), content, v.CreatedAt(),
-	)
+	err = asOwner(ctx, r.db, func(tx pgx.Tx, ownerID string) error {
+		_, err := tx.Exec(ctx,
+			`INSERT INTO resume_versions (owner_id, number, content, created_at) VALUES ($1, $2, $3, $4)`,
+			ownerID, v.Number(), content, v.CreatedAt(),
+		)
+		return err
+	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
 		return resume.ErrVersionConflict

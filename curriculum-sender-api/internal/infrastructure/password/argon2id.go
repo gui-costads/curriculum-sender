@@ -4,6 +4,7 @@
 package password
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
@@ -34,22 +35,31 @@ const (
 // ErrDamagedHash: the stored text is not a hash we can check.
 var ErrDamagedHash = errors.New("the stored password hash cannot be read")
 
+// slots is how many hashes run at once. Each takes 64 MiB: without a limit, a
+// burst of sign-ins would use up the server's memory.
+var slots = make(chan struct{}, 2)
+
 // Argon2id implements account.Hasher.
 type Argon2id struct{}
 
 // Hash returns the hash in the usual text format, which carries the
 // parameters and the salt: they can change later without locking anyone out.
-func (Argon2id) Hash(password string) (string, error) {
+func (Argon2id) Hash(ctx context.Context, password string) (string, error) {
 	salt := make([]byte, saltSize)
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
-	return encode(password, salt, current), nil
+	return inSlot(ctx, func() string { return encode(password, salt, current) })
 }
 
 // Verify reports whether password is the one behind hash. The error is only
-// for a hash that cannot be read, never for a wrong password.
-func (Argon2id) Verify(password, hash string) (bool, error) {
+// for a hash that cannot be read or a ctx that ended, never for a wrong
+// password. An empty hash matches nothing and takes just as long.
+func (Argon2id) Verify(ctx context.Context, password, hash string) (bool, error) {
+	if hash == "" {
+		_, err := inSlot(ctx, func() string { return encode(password, make([]byte, saltSize), current) })
+		return false, err
+	}
 	parts := strings.Split(hash, "$") // "", argon2id, v=, m=,t=,p=, salt, key
 	if len(parts) != 6 || parts[0] != "" || parts[1] != "argon2id" || parts[2] != fmt.Sprintf("v=%d", argon2.Version) {
 		return false, ErrDamagedHash
@@ -69,8 +79,24 @@ func (Argon2id) Verify(password, hash string) (bool, error) {
 	if key, err := base64.RawStdEncoding.DecodeString(parts[5]); err != nil || len(key) != keySize {
 		return false, ErrDamagedHash
 	}
+	again, err := inSlot(ctx, func() string { return encode(password, salt, p) })
+	if err != nil {
+		return false, err
+	}
 	// Constant time: how long it takes says nothing about where they differ.
-	return subtle.ConstantTimeCompare([]byte(encode(password, salt, p)), []byte(hash)) == 1, nil
+	return subtle.ConstantTimeCompare([]byte(again), []byte(hash)) == 1, nil
+}
+
+// inSlot runs fn when there is a free slot, or gives up when ctx ends. The
+// channel is a semaphore: sending takes a slot, receiving gives it back.
+func inSlot(ctx context.Context, fn func() string) (string, error) {
+	select {
+	case slots <- struct{}{}:
+		defer func() { <-slots }()
+		return fn(), nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
 }
 
 func encode(password string, salt []byte, p params) string {

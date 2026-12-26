@@ -25,6 +25,7 @@ import (
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/docx"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/fetcher"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/llm"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/password"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/postgres"
 	// Our package is also named "http"; the alias avoids clashing with net/http.
 	api "github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/interfaces/http"
@@ -141,11 +142,12 @@ func newHandler(db *pgxpool.Pool, claude *llm.Claude, cfg api.Config) http.Handl
 	letters := application.NewCoverLetterService(jobRepo, tailoredRepo, resumeRepo, claude, letterRepo, time.Now)
 	chat := application.NewChatService(jobRepo, tailoredRepo, resumeRepo, letterRepo, claude, usageRepo, time.Now)
 	questions := application.NewQuestionService(resumeRepo, jobFetcher, claude, usageRepo, time.Now)
+	sessions := application.NewSessionService(postgres.NewAccountRepository(db), postgres.NewSessionRepository(db), password.Argon2id{}, time.Now)
 	// docx.Text is a plain function: it is the dependency itself.
 	importer := application.NewImportService(claude, docx.Text, usageRepo, time.Now)
 
 	return api.NewRouter(
-		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude, Ignored: jobs, Usage: application.NewUsageService(usageRepo), Letters: letters, Chat: chat, Questions: questions},
+		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude, Ignored: jobs, Usage: application.NewUsageService(usageRepo), Letters: letters, Chat: chat, Questions: questions, Sessions: sessions},
 		cfg,
 	)
 }

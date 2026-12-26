@@ -4,7 +4,10 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"time"
 
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/account"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/job"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume/resumejson"
@@ -25,7 +28,19 @@ type errorResponse struct {
 // writeDomainError is the only place where domain errors become HTTP status
 // codes, so the domain never needs to know about HTTP.
 func writeDomainError(w http.ResponseWriter, err error) {
+	var wait *account.TooManyAttemptsError
 	switch {
+	// Signing in.
+	case errors.Is(err, account.ErrCredentials):
+		writeCodedError(w, http.StatusUnauthorized, "credentials_invalid", account.ErrCredentials.Error(), nil)
+	case errors.Is(err, account.ErrSessionInvalid):
+		writeCodedError(w, http.StatusUnauthorized, "signed_out", account.ErrSessionInvalid.Error(), nil)
+	case errors.As(err, &wait):
+		// Rounded up: a client that waits this long is never refused again.
+		seconds := int((wait.RetryAfter + time.Second - 1) / time.Second)
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		writeCodedError(w, http.StatusTooManyRequests, "too_many_attempts", "too many attempts, wait before trying again", nil)
+
 	// Claude unavailable: first, so it wins over the kind of the request
 	// (import, tailoring) it happened in.
 	case errors.Is(err, upstream.ErrUnavailable):

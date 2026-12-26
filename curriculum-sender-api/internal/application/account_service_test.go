@@ -56,9 +56,17 @@ func (f *fakeAccounts) SetDisabled(_ context.Context, a account.Account) error {
 }
 
 // fakeHasher counts the calls: hashing is expensive on purpose.
-type fakeHasher struct{ calls int }
+type fakeHasher struct{ calls, verified int }
 
-func (h *fakeHasher) Hash(p string) (string, error) { h.calls++; return "hashed:" + p, nil }
+func (h *fakeHasher) Hash(_ context.Context, p string) (string, error) {
+	h.calls++
+	return "hashed:" + p, nil
+}
+
+func (h *fakeHasher) Verify(_ context.Context, p, hash string) (bool, error) {
+	h.verified++
+	return hash == "hashed:"+p, nil
+}
 
 const goodPassword = "cavalo bateria grampo"
 

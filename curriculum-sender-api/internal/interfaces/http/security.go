@@ -33,12 +33,12 @@ type Config struct {
 	Owner func(*http.Request) (owner.ID, error)
 }
 
-// identify makes the API routes act as the request's Owner; the health check
-// and the front's files belong to nobody. Identification that fails stops
+// identify makes the API routes act as the request's Owner; the health check,
+// the front's files and signing in belong to nobody. Identification that fails stops
 // the request here.
 func identify(next http.Handler, find func(*http.Request) (owner.ID, error)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if find == nil || !strings.HasPrefix(r.URL.Path, "/api/") {
+		if find == nil || !strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == sessionPath {
 			next.ServeHTTP(w, r)
 			return
 		}

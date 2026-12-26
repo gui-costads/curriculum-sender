@@ -67,7 +67,7 @@ func (s *AccountService) Accept(ctx context.Context, token, password string) (ac
 	if err := account.CheckPassword(password, inv.Email()); err != nil {
 		return account.Account{}, err
 	}
-	passwordHash, err := s.hasher.Hash(password)
+	passwordHash, err := s.hasher.Hash(ctx, password)
 	if err != nil {
 		return account.Account{}, fmt.Errorf("hashing the password: %w", err)
 	}

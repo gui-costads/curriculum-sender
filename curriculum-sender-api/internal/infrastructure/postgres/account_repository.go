@@ -130,11 +130,20 @@ func (r *AccountRepository) SetDisabled(ctx context.Context, a account.Account) 
 		at := a.DisabledAt().UTC()
 		off = &at
 	}
-	tag, err := r.db.Exec(ctx, `UPDATE accounts SET disabled_at = $2 WHERE owner_id = $1`, string(a.OwnerID()), off)
-	if err == nil && tag.RowsAffected() == 0 {
-		return account.ErrNotFound
-	}
-	return err
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE accounts SET disabled_at = $2 WHERE owner_id = $1`, string(a.OwnerID()), off)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return account.ErrNotFound
+		}
+		if a.Active() {
+			return nil
+		}
+		_, err = tx.Exec(ctx, `DELETE FROM sessions WHERE owner_id = $1`, string(a.OwnerID()))
+		return err
+	})
 }
 
 // nullable turns "" into NULL.

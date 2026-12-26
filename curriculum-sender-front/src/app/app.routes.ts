@@ -33,5 +33,11 @@ export const routes: Routes = [
     canDeactivate: [unsavedChangesGuard], // an imported draft or an edit must not vanish
     loadComponent: () => import('./resume/resume-page/resume-page').then((m) => m.ResumePage),
   },
+  {
+    path: 'convite',
+    title: 'Aceitar convite',
+    data: { open: true }, // the only page that needs no session (see App)
+    loadComponent: () => import('./session/invitation/invitation').then((m) => m.Invitation),
+  },
   { path: '**', redirectTo: 'vagas' },
 ];

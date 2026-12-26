@@ -1,0 +1,45 @@
+<!-- Ids of their own: the hidden page may have an #email too (the resume's). -->
+<app-page-header title="Entrar" kicker="Sua conta" />
+
+@if (locked) {
+  <p role="status" class="notice">
+    Sua sessão terminou. Entre de novo para continuar de onde parou: o que você digitou está
+    guardado nesta aba.
+  </p>
+}
+
+<form novalidate (submit)="send($event)">
+  <div class="field">
+    <label for="account-email">E-mail</label>
+    <input id="account-email" type="email" autocomplete="username" [formField]="signInForm.email" />
+    <app-field-errors [field]="signInForm.email" />
+  </div>
+  <div class="field">
+    <label for="account-password">Senha</label>
+    <input
+      id="account-password"
+      type="password"
+      autocomplete="current-password"
+      [formField]="signInForm.password"
+    />
+    <app-field-errors [field]="signInForm.password" />
+  </div>
+
+  @if (problem(); as message) {
+    <app-problem-box [message]="message" />
+  }
+
+  <div class="row">
+    <button type="submit" class="btn btn-primary" [disabled]="sending()">Entrar</button>
+    @if (sending()) {
+      <p role="status" class="working">Conferindo…</p>
+    }
+  </div>
+</form>
+
+@if (!locked) {
+  <p class="hint">
+    As contas são criadas por convite. Se você recebeu um link de convite, abra-o para escolher sua
+    senha.
+  </p>
+}

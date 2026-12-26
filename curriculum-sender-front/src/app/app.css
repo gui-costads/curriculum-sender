@@ -34,6 +34,26 @@
   color: var(--ink-soft);
 }
 
+.menu {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-2);
+}
+
+.who {
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+  margin: 0;
+}
+
+.email {
+  font-family: var(--font-mono);
+  font-size: var(--size-label);
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
 nav {
   display: flex;
   gap: var(--space-4);

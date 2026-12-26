@@ -257,9 +257,9 @@ export class JobDetail {
         this.generating.set(false);
         const body = apiError(err);
         this.additionsProblem.set({
-          message: body.code
-            ? jobErrorMessages[body.code]
-            : 'Não consegui gerar de novo. Confira se a API está rodando.',
+          message:
+            (body.code && jobErrorMessages[body.code]) ??
+            'Não consegui gerar de novo. Confira se a API está rodando.',
           details: body.details ?? [],
         });
       },

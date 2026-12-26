@@ -1,7 +1,8 @@
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
-import { provideHttpClient, withFetch } from '@angular/common/http';
+import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { routes } from './app.routes';
+import { sessionInterceptor } from './session/session-interceptor';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -9,6 +10,7 @@ export const appConfig: ApplicationConfig = {
     // withComponentInputBinding: route params (:id) arrive as component inputs.
     provideRouter(routes, withComponentInputBinding()),
     // withFetch: HttpClient uses the browser's fetch API.
-    provideHttpClient(withFetch()),
+    // The interceptor deals with a session that ended, for every request.
+    provideHttpClient(withFetch(), withInterceptors([sessionInterceptor])),
   ],
 };

@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot, RouterStateSnapshot } from '@angular/router';
 import { HasUnsavedChanges, unsavedChangesGuard } from './unsaved-changes';
 
-function leave(page: HasUnsavedChanges) {
+function leave(page: HasUnsavedChanges | null) {
   return TestBed.runInInjectionContext(() =>
     unsavedChangesGuard(
       page,
@@ -21,6 +21,11 @@ describe('unsavedChangesGuard', () => {
 
     expect(leave({ hasUnsavedChanges: () => false })).toBe(true);
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  // Signed out, the router changes address but no page was created.
+  it('lets go of a page that is not on the screen', () => {
+    expect(leave(null)).toBe(true);
   });
 
   it.each([true, false])('asks before leaving unsaved changes and obeys (%s)', (answer) => {

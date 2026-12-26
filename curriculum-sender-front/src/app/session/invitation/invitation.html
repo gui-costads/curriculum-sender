@@ -1,0 +1,51 @@
+<app-page-header title="Aceitar convite" kicker="Sua conta" />
+
+@if (email(); as invited) {
+  <p class="lede">
+    Escolha uma senha com 12 caracteres ou mais. Uma frase com algumas palavras sem relação entre si
+    é mais forte do que símbolos no meio de uma palavra. Se você usa um gerenciador de senhas, deixe
+    que ele crie uma.
+  </p>
+
+  <form novalidate (submit)="send($event)">
+    <div class="field">
+      <label for="email">E-mail</label>
+      <input id="email" type="email" autocomplete="username" readonly [value]="invited" />
+    </div>
+    <div class="field">
+      <label for="password">Senha</label>
+      <input
+        id="password"
+        type="password"
+        autocomplete="new-password"
+        [formField]="passwordForm.password"
+      />
+      <app-field-errors [field]="passwordForm.password" />
+    </div>
+    <div class="field">
+      <label for="repeated">Repita a senha</label>
+      <input
+        id="repeated"
+        type="password"
+        autocomplete="new-password"
+        [formField]="passwordForm.repeated"
+      />
+      <app-field-errors [field]="passwordForm.repeated" />
+    </div>
+
+    @if (problem(); as message) {
+      <app-problem-box [message]="message" />
+    }
+
+    <div class="row">
+      <button type="submit" class="btn btn-primary" [disabled]="sending()">Criar conta</button>
+      @if (sending()) {
+        <p role="status" class="working">Criando a conta…</p>
+      }
+    </div>
+  </form>
+} @else if (problem(); as message) {
+  <app-problem-box [message]="message" />
+} @else {
+  <p role="status" class="working">Conferindo o convite…</p>
+}

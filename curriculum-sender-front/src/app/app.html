@@ -3,14 +3,39 @@
     <h1 class="brand-name">Curriculum Sender</h1>
     <span class="brand-note">o currículo certo, sem inventar nada</span>
   </a>
-  <nav aria-label="Principal">
-    <a routerLink="/vagas" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"
-      >Vagas</a
-    >
-    <a routerLink="/vagas/nova" routerLinkActive="active">Nova vaga</a>
-    <a routerLink="/curriculo" routerLinkActive="active">Currículo</a>
-  </nav>
+  @if (state() === 'signed-in') {
+    <div class="menu">
+      <p class="who">
+        <span class="email">{{ email() }}</span>
+        <button type="button" class="sign-out btn-quiet" (click)="signOut()">Sair</button>
+      </p>
+      <nav aria-label="Principal">
+        <a routerLink="/vagas" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"
+          >Vagas</a
+        >
+        <a routerLink="/vagas/nova" routerLinkActive="active">Nova vaga</a>
+        <a routerLink="/curriculo" routerLinkActive="active">Currículo</a>
+      </nav>
+    </div>
+  }
 </header>
 <main>
-  <router-outlet />
+  @if (signOutFailed()) {
+    <app-problem-box
+      message="Não consegui encerrar a sessão: ela ainda está aberta neste navegador. Tente sair de novo."
+    />
+  }
+  @if (asksToSignIn()) {
+    <app-sign-in />
+  }
+  @if (state() === 'unreachable') {
+    <app-problem-box message="A API não respondeu. Confira se ela está rodando e tente de novo." />
+    <p><button type="button" class="retry btn" (click)="check()">Tentar de novo</button></p>
+  }
+  @if (pageExists()) {
+    <!-- Hidden, not removed: what was typed is still there after signing in again. -->
+    <div [hidden]="asksToSignIn()">
+      <router-outlet />
+    </div>
+  }
 </main>

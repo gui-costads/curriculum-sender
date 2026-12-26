@@ -161,7 +161,7 @@ export class NewJob {
       this.showDescription.set(true);
     }
     this.error.set({
-      message: body.code ? jobErrorMessages[body.code] : body.error,
+      message: (body.code && jobErrorMessages[body.code]) ?? body.error,
       details: body.details ?? [],
     });
   }

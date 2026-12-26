@@ -21,6 +21,9 @@ import {
   MonthlyUsageList,
 } from './api.models';
 
+/** Also read by the session interceptor, which leaves these requests alone. */
+export const SESSION_URL = '/api/session';
+
 /**
  * The only place that knows the API's URLs. Paths are relative ("/api/..."):
  * in development the dev server proxies them to the Go API, so the browser
@@ -33,6 +36,34 @@ import {
 export class ApiService {
   // inject() is dependency injection without a constructor parameter.
   private readonly http = inject(HttpClient);
+
+  /** Who is signed in; 401 signed_out when nobody is. */
+  getSession(): Observable<string> {
+    return this.http.get<{ email: string }>(SESSION_URL).pipe(map((body) => body.email));
+  }
+
+  /** Answers with the e-mail as the API writes it; the cookie comes along. */
+  signIn(email: string, password: string): Observable<string> {
+    return this.http
+      .post<{ email: string }>(SESSION_URL, { email, password })
+      .pipe(map((body) => body.email));
+  }
+
+  signOut(): Observable<void> {
+    return this.http.delete<void>(SESSION_URL);
+  }
+
+  /** Whose invitation it is. A POST: the code is a secret, not part of a URL. */
+  getInvitedEmail(token: string): Observable<string> {
+    return this.http
+      .post<{ email: string }>('/api/invitation', { token })
+      .pipe(map((body) => body.email));
+  }
+
+  /** Creates the account; signing in is a separate step. */
+  acceptInvitation(token: string, password: string): Observable<void> {
+    return this.http.post<void>('/api/invitation/accept', { token, password });
+  }
 
   /**
    * Whether Claude can be called (key accepted, model known). Free: the API

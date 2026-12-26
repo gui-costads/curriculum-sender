@@ -21,6 +21,26 @@ describe('ApiService', () => {
 
   afterEach(() => http.verify()); // no unexpected or unanswered requests
 
+  it('sends passwords and invitation codes in the body, never in the address', async () => {
+    const signIn = firstValueFrom(api.signIn('ada@example.com', 'pass'));
+    let req = http.expectOne({ method: 'POST', url: '/api/session' });
+    expect(req.request.body).toEqual({ email: 'ada@example.com', password: 'pass' });
+    req.flush({ email: 'ada@example.com' });
+    expect(await signIn).toBe('ada@example.com');
+
+    const invited = firstValueFrom(api.getInvitedEmail('SECRET'));
+    req = http.expectOne({ method: 'POST', url: '/api/invitation' });
+    expect(req.request.body).toEqual({ token: 'SECRET' });
+    req.flush({ email: 'ada@example.com' });
+    expect(await invited).toBe('ada@example.com');
+
+    const accepted = firstValueFrom(api.acceptInvitation('SECRET', 'pass'));
+    req = http.expectOne({ method: 'POST', url: '/api/invitation/accept' });
+    expect(req.request.body).toEqual({ token: 'SECRET', password: 'pass' });
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    await accepted;
+  });
+
   // Free on the API side (no message is generated): proves the key works.
   it('checks that Claude can be called', async () => {
     const result = firstValueFrom(api.checkLlm());

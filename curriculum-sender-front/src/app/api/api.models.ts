@@ -262,9 +262,19 @@ export type ApiErrorCode =
   | 'questions_failed'
   | LlmErrorCode;
 
+/** About the session and invitations: only app/session/ deals with them. */
+export type SessionErrorCode =
+  | 'signed_out'
+  | 'credentials_invalid'
+  | 'too_many_attempts'
+  | 'invitation_invalid'
+  | 'password_short'
+  | 'password_long'
+  | 'password_common';
+
 /** Every API error has this body. */
 export interface ApiError {
-  code?: ApiErrorCode;
+  code?: ApiErrorCode | SessionErrorCode;
   error: string;
   details?: string[];
 }

@@ -1,0 +1,146 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/account"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/owner"
+)
+
+// AccountRepository implements account.Repository. It does not go through
+// asOwner: accounts and invitations are read to find out who the Owner is.
+type AccountRepository struct {
+	db *pgxpool.Pool
+}
+
+func NewAccountRepository(db *pgxpool.Pool) *AccountRepository {
+	return &AccountRepository{db: db}
+}
+
+func (r *AccountRepository) UnclaimedOwner(ctx context.Context) (owner.ID, error) {
+	rows, err := r.db.Query(ctx, `SELECT id::text FROM owners o
+		WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a.owner_id = o.id) LIMIT 2`)
+	if err != nil {
+		return "", err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return "", err
+	}
+	switch len(ids) {
+	case 0:
+		return "", account.ErrNoExistingData
+	case 1:
+		return owner.ParseID(ids[0])
+	default:
+		return "", ErrSeveralOwners // never guess whose data to hand over
+	}
+}
+
+func (r *AccountRepository) SaveInvitation(ctx context.Context, inv account.Invitation) error {
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		var taken bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM accounts WHERE email = $1)`, inv.Email().String()).Scan(&taken); err != nil {
+			return err
+		}
+		if taken {
+			return account.ErrEmailTaken
+		}
+		hash, ownerID := inv.TokenHash(), nullable(string(inv.OwnerID()))
+		// Expired ones go too: there is no reason to keep those e-mails.
+		if _, err := tx.Exec(ctx, `DELETE FROM invitations WHERE email = $1 OR owner_id = $2 OR expires_at <= $3`,
+			inv.Email().String(), ownerID, inv.CreatedAt().UTC()); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO invitations (token_hash, email, owner_id, created_at, expires_at) VALUES ($1, $2, $3, $4, $5)`,
+			hash[:], inv.Email().String(), ownerID, inv.CreatedAt().UTC(), inv.ExpiresAt().UTC())
+		return err
+	})
+}
+
+func (r *AccountRepository) FindInvitation(ctx context.Context, hash account.TokenHash) (account.Invitation, error) {
+	var email, ownerID string
+	var createdAt, expiresAt time.Time
+	err := r.db.QueryRow(ctx, `SELECT email, coalesce(owner_id::text, ''), created_at, expires_at FROM invitations WHERE token_hash = $1`, hash[:]).
+		Scan(&email, &ownerID, &createdAt, &expiresAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return account.Invitation{}, account.ErrInvitationInvalid
+	}
+	if err != nil {
+		return account.Invitation{}, err
+	}
+	return account.RestoreInvitation(hash, email, ownerID, createdAt, expiresAt)
+}
+
+func (r *AccountRepository) Create(ctx context.Context, a account.Account, spent account.TokenHash) error {
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		// Deleting comes first and locks the row: of two people with the same
+		// link, the second waits here and then finds nothing to delete.
+		tag, err := tx.Exec(ctx, `DELETE FROM invitations WHERE token_hash = $1 AND email = $2`, spent[:], a.Email().String())
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return account.ErrInvitationInvalid
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO owners (id, created_at) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`,
+			string(a.OwnerID()), a.CreatedAt().UTC()); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO accounts (owner_id, email, password_hash, created_at) VALUES ($1, $2, $3, $4)`,
+			string(a.OwnerID()), a.Email().String(), a.PasswordHash(), a.CreatedAt().UTC())
+		return err
+	})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.ConstraintName == "accounts_email_key" {
+		return account.ErrEmailTaken
+	}
+	return err
+}
+
+func (r *AccountRepository) FindByEmail(ctx context.Context, e account.Email) (account.Account, error) {
+	var ownerID, email, hash string
+	var createdAt time.Time
+	var disabledAt *time.Time // NULL while active
+	err := r.db.QueryRow(ctx, `SELECT owner_id::text, email, password_hash, created_at, disabled_at FROM accounts WHERE email = $1`, e.String()).
+		Scan(&ownerID, &email, &hash, &createdAt, &disabledAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return account.Account{}, account.ErrNotFound
+	}
+	if err != nil {
+		return account.Account{}, fmt.Errorf("reading the account: %w", err)
+	}
+	var off time.Time
+	if disabledAt != nil {
+		off = *disabledAt
+	}
+	return account.Restore(ownerID, email, hash, createdAt, off)
+}
+
+func (r *AccountRepository) SetDisabled(ctx context.Context, a account.Account) error {
+	var off *time.Time
+	if !a.Active() {
+		at := a.DisabledAt().UTC()
+		off = &at
+	}
+	tag, err := r.db.Exec(ctx, `UPDATE accounts SET disabled_at = $2 WHERE owner_id = $1`, string(a.OwnerID()), off)
+	if err == nil && tag.RowsAffected() == 0 {
+		return account.ErrNotFound
+	}
+	return err
+}
+
+// nullable turns "" into NULL.
+func nullable(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}

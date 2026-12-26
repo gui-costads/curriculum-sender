@@ -170,12 +170,17 @@ func TestIsolation_WithoutOwnerEveryRepositoryRefuses(t *testing.T) {
 	}
 }
 
+// openTables have no row-level security on purpose: they are read before
+// anyone is identified. They hold no resume, job or anything made from them.
+const openTables = `('owners', 'accounts', 'invitations', 'schema_migrations')`
+
 // ownerTables lists the tables with an owner_id, straight from the catalog:
 // a table added later is covered by the tests below without editing them.
 func ownerTables(t *testing.T, db *pgxpool.Pool) []string {
 	t.Helper()
 	rows, err := db.Query(context.Background(), `SELECT table_name::text FROM information_schema.columns
-		WHERE table_schema = current_schema() AND column_name = 'owner_id' ORDER BY 1`)
+		WHERE table_schema = current_schema() AND column_name = 'owner_id'
+		  AND table_name NOT IN `+openTables+` ORDER BY 1`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +244,7 @@ func TestEveryTableHasAnOwner(t *testing.T) {
 	db := newTestDB(t)
 	rows, err := db.Query(context.Background(), `SELECT relname::text FROM pg_class
 		WHERE relnamespace = current_schema()::regnamespace AND relkind = 'r'
-		  AND relname NOT IN ('owners', 'schema_migrations')
+		  AND relname NOT IN `+openTables+`
 		  AND NOT (relrowsecurity AND relforcerowsecurity)`)
 	if err != nil {
 		t.Fatal(err)

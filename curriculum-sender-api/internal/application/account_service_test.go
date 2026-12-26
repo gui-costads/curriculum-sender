@@ -1,0 +1,164 @@
+package application
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/account"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/owner"
+)
+
+type fakeAccounts struct {
+	unclaimed   owner.ID
+	invitations map[account.TokenHash]account.Invitation
+	accounts    map[string]account.Account
+}
+
+func (f *fakeAccounts) UnclaimedOwner(context.Context) (owner.ID, error) {
+	if f.unclaimed == "" {
+		return "", account.ErrNoExistingData
+	}
+	return f.unclaimed, nil
+}
+
+func (f *fakeAccounts) SaveInvitation(_ context.Context, inv account.Invitation) error {
+	f.invitations[inv.TokenHash()] = inv
+	return nil
+}
+
+func (f *fakeAccounts) FindInvitation(_ context.Context, h account.TokenHash) (account.Invitation, error) {
+	inv, ok := f.invitations[h]
+	if !ok {
+		return account.Invitation{}, account.ErrInvitationInvalid
+	}
+	return inv, nil
+}
+
+func (f *fakeAccounts) Create(_ context.Context, a account.Account, spent account.TokenHash) error {
+	delete(f.invitations, spent)
+	f.accounts[a.Email().String()] = a
+	return nil
+}
+
+func (f *fakeAccounts) FindByEmail(_ context.Context, e account.Email) (account.Account, error) {
+	a, ok := f.accounts[e.String()]
+	if !ok {
+		return account.Account{}, account.ErrNotFound
+	}
+	return a, nil
+}
+
+func (f *fakeAccounts) SetDisabled(_ context.Context, a account.Account) error {
+	f.accounts[a.Email().String()] = a
+	return nil
+}
+
+// fakeHasher counts the calls: hashing is expensive on purpose.
+type fakeHasher struct{ calls int }
+
+func (h *fakeHasher) Hash(p string) (string, error) { h.calls++; return "hashed:" + p, nil }
+
+const goodPassword = "cavalo bateria grampo"
+
+func newAccountFixture(now *time.Time) (*AccountService, *fakeAccounts, *fakeHasher) {
+	repo := &fakeAccounts{invitations: map[account.TokenHash]account.Invitation{}, accounts: map[string]account.Account{}}
+	h := &fakeHasher{}
+	return NewAccountService(repo, h, func() time.Time { return *now }), repo, h
+}
+
+func TestAccountService_InviteAndAccept(t *testing.T) {
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	svc, repo, _ := newAccountFixture(&now)
+	repo.unclaimed = owner.NewID()
+	ctx := context.Background()
+
+	inv, err := svc.Invite(ctx, "Ada@example.com", true)
+	if err != nil || inv.Token == "" || !inv.ExpiresAt.Equal(now.Add(48*time.Hour)) || inv.UnclaimedData {
+		t.Fatalf("Invite = %+v, %v", inv, err)
+	}
+	a, err := svc.Accept(ctx, inv.Token, goodPassword)
+	if err != nil || a.OwnerID() != repo.unclaimed || a.PasswordHash() != "hashed:"+goodPassword {
+		t.Fatalf("Accept = %+v, %v; want the account of the existing data", a, err)
+	}
+	if _, err := svc.Accept(ctx, inv.Token, goodPassword); !errors.Is(err, account.ErrInvitationInvalid) {
+		t.Errorf("second use: error = %v, want ErrInvitationInvalid", err)
+	}
+}
+
+func TestAccountService_InviteForSomeoneNew(t *testing.T) {
+	now := time.Now()
+	svc, repo, _ := newAccountFixture(&now)
+	repo.unclaimed = owner.NewID()
+
+	inv, err := svc.Invite(context.Background(), "bia@example.com", false)
+	// The data left behind is reported: forgetting the option would give its
+	// author an empty account.
+	if err != nil || !inv.UnclaimedData {
+		t.Fatalf("Invite = %+v, %v; want UnclaimedData", inv, err)
+	}
+	if a, err := svc.Accept(context.Background(), inv.Token, goodPassword); err != nil || a.OwnerID() == repo.unclaimed {
+		t.Errorf("a new person must never receive the existing data: %v, %v", a.OwnerID(), err)
+	}
+}
+
+func TestAccountService_InviteErrors(t *testing.T) {
+	now := time.Now()
+	svc, repo, _ := newAccountFixture(&now)
+	if _, err := svc.Invite(context.Background(), "nope", false); !errors.Is(err, account.ErrInvalid) {
+		t.Errorf("bad e-mail: %v", err)
+	}
+	if _, err := svc.Invite(context.Background(), "ada@example.com", true); !errors.Is(err, account.ErrNoExistingData) {
+		t.Errorf("no data to receive: %v", err)
+	}
+	if len(repo.invitations) != 0 {
+		t.Error("a refused invitation was saved")
+	}
+}
+
+func TestAccountService_AcceptRefusesBeforeHashing(t *testing.T) {
+	now := time.Now()
+	svc, repo, hasher := newAccountFixture(&now)
+	ctx := context.Background()
+	inv, err := svc.Invite(ctx, "ada@example.com", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Accept(ctx, "guess", goodPassword); !errors.Is(err, account.ErrInvitationInvalid) {
+		t.Errorf("unknown token: %v", err)
+	}
+	if _, err := svc.Accept(ctx, inv.Token, "short"); !errors.Is(err, account.ErrPasswordShort) {
+		t.Errorf("weak password: %v", err)
+	}
+	if len(repo.invitations) != 1 {
+		t.Error("a refused password must not spend the invitation")
+	}
+	now = now.Add(48 * time.Hour)
+	// Expired wins over the password: a dead link says nothing else.
+	if _, err := svc.Accept(ctx, inv.Token, "short"); !errors.Is(err, account.ErrInvitationInvalid) {
+		t.Errorf("expired: %v", err)
+	}
+	if hasher.calls != 0 || len(repo.accounts) != 0 {
+		t.Errorf("hashed %d times, %d accounts; want none", hasher.calls, len(repo.accounts))
+	}
+}
+
+func TestAccountService_DisableAndEnable(t *testing.T) {
+	now := time.Now()
+	svc, repo, _ := newAccountFixture(&now)
+	ctx := context.Background()
+	inv, _ := svc.Invite(ctx, "ada@example.com", false)
+	if _, err := svc.Accept(ctx, inv.Token, goodPassword); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Disable(ctx, " ADA@example.com"); err != nil || repo.accounts["ada@example.com"].Active() {
+		t.Errorf("Disable: %v", err)
+	}
+	if err := svc.Enable(ctx, "ada@example.com"); err != nil || !repo.accounts["ada@example.com"].Active() {
+		t.Errorf("Enable: %v", err)
+	}
+	if err := svc.Disable(ctx, "bia@example.com"); !errors.Is(err, account.ErrNotFound) {
+		t.Errorf("unknown account: %v", err)
+	}
+}

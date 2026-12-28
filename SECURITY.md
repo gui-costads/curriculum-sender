@@ -43,6 +43,8 @@ para ficar exposta sem HTTPS. São falhas, por exemplo:
 - ler ou alterar os dados de outra pessoa, ou qualquer dado sem entrar;
 - entrar sem a senha ou sem o segundo fator, criar conta sem convite ou continuar conectado depois de sair
   ou de a conta ser desativada;
+- trocar a senha ou o segundo fator, ou excluir uma conta, só com uma sessão aberta; ou sobrar
+  no banco algum dado de quem excluiu a conta (backups antigos à parte);
 - alcançar a API de outra máquina com a configuração padrão (`HTTP_HOST` vazio);
 - outra página aberta no navegador conseguir ler ou alterar dados (CSRF, *DNS
   rebinding*);

@@ -190,6 +190,11 @@ o `ng serve`, defina antes `PUBLIC_URL=http://localhost:4200` no `.env`.
 - **Atualizou de uma versão sem segundo fator?** Ponha `SECOND_FACTOR_KEY` no `.env`
   antes de subir. Todos entram de novo e ativam o segundo fator nessa hora.
 
+Cada pessoa cuida da própria conta em **Minha conta** (clique no e-mail, no alto da
+página): trocar a senha ou o aplicativo do segundo fator, refazer os códigos de
+recuperação, ver onde a conta está aberta e os acessos recentes, e **excluir a conta**
+com todos os dados. A exclusão é na hora e não tem volta.
+
 ## Backup
 
 Tudo (as versões do currículo, as vagas e os currículos ajustados) vive só no
@@ -228,6 +233,9 @@ numa nuvem com senha forte, de preferência criptografado). O `.gitignore` recus
 `*.dump`, para ele não ir parar no GitHub por engano. A chave da Anthropic não está
 no backup: ela fica só no `.env`. A `SECOND_FACTOR_KEY` também não: guarde uma cópia
 separada do backup, porque sem ela os segundos fatores do banco restaurado não abrem.
+
+**Alguém excluiu a conta?** Os backups antigos ainda têm os dados dessa pessoa: apague-os
+quando não precisar mais deles. Restaurar um deles traz a conta de volta.
 
 ## Segurança
 

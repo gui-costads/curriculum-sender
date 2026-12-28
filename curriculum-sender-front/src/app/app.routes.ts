@@ -36,8 +36,15 @@ export const routes: Routes = [
   {
     path: 'convite',
     title: 'Aceitar convite',
-    data: { open: true }, // the only page that needs no session (see App)
-    loadComponent: () => import('./session/invitation/invitation').then((m) => m.Invitation),
+    // This one and the next are the only pages that need no session (see App).
+    data: { open: true, link: 'invitation' },
+    loadComponent: () => import('./session/new-password/new-password').then((m) => m.NewPassword),
+  },
+  {
+    path: 'recuperar',
+    title: 'Trocar a senha',
+    data: { open: true, link: 'recovery' },
+    loadComponent: () => import('./session/new-password/new-password').then((m) => m.NewPassword),
   },
   { path: '**', redirectTo: 'vagas' },
 ];

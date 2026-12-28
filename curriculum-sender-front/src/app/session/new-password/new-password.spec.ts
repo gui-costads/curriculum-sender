@@ -7,7 +7,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { Observable, of, throwError } from 'rxjs';
 import { ApiService } from '../../api/api.service';
 import { Session } from '../session';
-import { Invitation } from './invitation';
+import { NewPassword } from './new-password';
 
 @Component({ template: '' })
 class Blank {}
@@ -24,6 +24,16 @@ class FakeApi {
   getInvitedEmail(token: string) {
     this.asked.push(token);
     return this.email;
+  }
+
+  getRecoveringEmail(token: string) {
+    this.asked.push('recovery ' + token);
+    return this.email;
+  }
+
+  resetPassword(token: string, password: string) {
+    this.accepted.push(['recovery', token, password]);
+    return this.answer;
   }
 
   acceptInvitation(token: string, password: string) {
@@ -46,7 +56,8 @@ async function open(address: string, api = new FakeApi(), session = new FakeSess
   TestBed.configureTestingModule({
     providers: [
       provideRouter([
-        { path: 'convite', component: Invitation },
+        { path: 'convite', component: NewPassword, data: { link: 'invitation' } },
+        { path: 'recuperar', component: NewPassword, data: { link: 'recovery' } },
         { path: 'vagas', component: Blank },
       ]),
       { provide: ApiService, useValue: api },
@@ -78,7 +89,7 @@ async function open(address: string, api = new FakeApi(), session = new FakeSess
 
 const good = 'cavalo bateria grampo';
 
-describe('Invitation', () => {
+describe('NewPassword', () => {
   it('shows who is invited and takes the secret out of the address', async () => {
     const { api, page, router } = await open('/convite#SECRET');
 
@@ -145,5 +156,17 @@ describe('Invitation', () => {
 
     expect(api.asked).toEqual([]);
     expect(page.querySelector('[role="alert"]')?.textContent).toContain('link completo');
+  });
+
+  it('changes the password with a recovery link, then signs in', async () => {
+    const { api, session, page, send, router } = await open('/recuperar#SECRET');
+    expect(api.asked).toEqual(['recovery SECRET']);
+    expect(router.url).toBe('/recuperar');
+    expect(page.textContent).toContain('Trocar a senha');
+    await send(good);
+
+    expect(api.accepted).toEqual([['recovery', 'SECRET', good]]);
+    expect(session.signedIn).toEqual([['ada@example.com', good]]);
+    expect(router.url).toBe('/vagas');
   });
 });

@@ -1,45 +1,67 @@
 <!-- Ids of their own: the hidden page may have an #email too (the resume's). -->
-<app-page-header title="Entrar" kicker="Sua conta" />
+<app-page-header [title]="title()" kicker="Sua conta" />
 
-@if (locked) {
-  <p role="status" class="notice">
-    Sua sessão terminou. Entre de novo para continuar de onde parou: o que você digitou está
-    guardado nesta aba.
-  </p>
-}
-
-<form novalidate (submit)="send($event)">
-  <div class="field">
-    <label for="account-email">E-mail</label>
-    <input id="account-email" type="email" autocomplete="username" [formField]="signInForm.email" />
-    <app-field-errors [field]="signInForm.email" />
-  </div>
-  <div class="field">
-    <label for="account-password">Senha</label>
-    <input
-      id="account-password"
-      type="password"
-      autocomplete="current-password"
-      [formField]="signInForm.password"
-    />
-    <app-field-errors [field]="signInForm.password" />
-  </div>
-
-  @if (problem(); as message) {
-    <app-problem-box [message]="message" />
+@if (step(); as current) {
+  @if (current.kind === 'codes') {
+    <app-recovery-codes [codes]="current.codes" (kept)="finish()" />
+  } @else {
+    <app-second-factor [setup]="current.setup" [sending]="sending()" (entered)="enterCode($event)">
+      @if (problem(); as message) {
+        <app-problem-box [message]="message" />
+      }
+    </app-second-factor>
+    <p>
+      <button type="button" class="start-again btn-quiet" (click)="startAgain()">
+        Entrar com outra conta
+      </button>
+    </p>
+  }
+} @else {
+  @if (locked) {
+    <p role="status" class="notice">
+      Sua sessão terminou. Entre de novo para continuar de onde parou: o que você digitou está
+      guardado nesta aba.
+    </p>
   }
 
-  <div class="row">
-    <button type="submit" class="btn btn-primary" [disabled]="sending()">Entrar</button>
-    @if (sending()) {
-      <p role="status" class="working">Conferindo…</p>
-    }
-  </div>
-</form>
+  <form novalidate (submit)="send($event)">
+    <div class="field">
+      <label for="account-email">E-mail</label>
+      <input
+        id="account-email"
+        type="email"
+        autocomplete="username"
+        [formField]="signInForm.email"
+      />
+      <app-field-errors [field]="signInForm.email" />
+    </div>
+    <div class="field">
+      <label for="account-password">Senha</label>
+      <input
+        id="account-password"
+        type="password"
+        autocomplete="current-password"
+        [formField]="signInForm.password"
+      />
+      <app-field-errors [field]="signInForm.password" />
+    </div>
 
-@if (!locked) {
-  <p class="hint">
-    As contas são criadas por convite. Se você recebeu um link de convite, abra-o para escolher sua
-    senha.
-  </p>
+    @if (problem(); as message) {
+      <app-problem-box [message]="message" />
+    }
+
+    <div class="row">
+      <button type="submit" class="btn btn-primary" [disabled]="sending()">Entrar</button>
+      @if (sending()) {
+        <p role="status" class="working">Conferindo…</p>
+      }
+    </div>
+  </form>
+
+  @if (!locked) {
+    <p class="hint">
+      As contas são criadas por convite. Se você recebeu um link de convite, abra-o para escolher
+      sua senha. Esqueceu a senha? Peça um link novo a quem cuida desta instalação.
+    </p>
+  }
 }

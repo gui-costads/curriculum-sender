@@ -26,7 +26,13 @@ describe('ApiService', () => {
     let req = http.expectOne({ method: 'POST', url: '/api/session' });
     expect(req.request.body).toEqual({ email: 'ada@example.com', password: 'pass' });
     req.flush({ email: 'ada@example.com' });
-    expect(await signIn).toBe('ada@example.com');
+    expect(await signIn).toEqual({ email: 'ada@example.com' });
+
+    const reset = firstValueFrom(api.resetPassword('SECRET', 'p'));
+    const sent = http.expectOne({ method: 'POST', url: '/api/recovery/accept' });
+    expect(sent.request.body).toEqual({ token: 'SECRET', password: 'p' });
+    sent.flush(null);
+    await reset;
 
     const invited = firstValueFrom(api.getInvitedEmail('SECRET'));
     req = http.expectOne({ method: 'POST', url: '/api/invitation' });

@@ -33,10 +33,15 @@ export class App {
   protected readonly pageExists = computed(
     () =>
       this.state() !== 'leaving' &&
+      !this.session.pageIsSomeoneElses() &&
       (this.open() || this.state() === 'signed-in' || this.state() === 'locked'),
   );
   protected readonly asksToSignIn = computed(
-    () => this.open() === false && (this.state() === 'signed-out' || this.state() === 'locked'),
+    () =>
+      this.open() === false &&
+      this.state() !== 'leaving' &&
+      // A step can start with a session open: a link used in someone's browser.
+      (this.state() === 'signed-out' || this.state() === 'locked' || this.session.step() !== null),
   );
 
   constructor() {

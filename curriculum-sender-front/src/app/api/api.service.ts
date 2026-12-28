@@ -3,22 +3,24 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
   Additions,
+  ApiError,
   ChatAnswer,
   ChatMessage,
   CoverLetter,
-  ApiError,
   CreateJobRequest,
   CreateJobResponse,
+  IgnoredTerms,
   ImportResult,
   JobPosting,
-  JobQuestions,
   JobPostingDetail,
   JobPostingList,
-  Resume,
-  ResumeVersion,
-  IgnoredTerms,
+  JobQuestions,
   MonthlyUsage,
   MonthlyUsageList,
+  PendingSignIn,
+  Resume,
+  ResumeVersion,
+  SignedIn,
 } from './api.models';
 
 /** Also read by the session interceptor, which leaves these requests alone. */
@@ -42,11 +44,14 @@ export class ApiService {
     return this.http.get<{ email: string }>(SESSION_URL).pipe(map((body) => body.email));
   }
 
-  /** Answers with the e-mail as the API writes it; the cookie comes along. */
-  signIn(email: string, password: string): Observable<string> {
-    return this.http
-      .post<{ email: string }>(SESSION_URL, { email, password })
-      .pipe(map((body) => body.email));
+  /** The first step: the password. */
+  signIn(email: string, password: string): Observable<PendingSignIn> {
+    return this.http.post<PendingSignIn>(SESSION_URL, { email, password });
+  }
+
+  /** The second step; the session's cookie comes along. */
+  enterCode(code: string): Observable<SignedIn> {
+    return this.http.post<SignedIn>(`${SESSION_URL}/code`, { code });
   }
 
   signOut(): Observable<void> {
@@ -63,6 +68,17 @@ export class ApiService {
   /** Creates the account; signing in is a separate step. */
   acceptInvitation(token: string, password: string): Observable<void> {
     return this.http.post<void>('/api/invitation/accept', { token, password });
+  }
+
+  /** Whose recovery link it is. */
+  getRecoveringEmail(token: string): Observable<string> {
+    return this.http
+      .post<{ email: string }>('/api/recovery', { token })
+      .pipe(map((body) => body.email));
+  }
+
+  resetPassword(token: string, password: string): Observable<void> {
+    return this.http.post<void>('/api/recovery/accept', { token, password });
   }
 
   /**

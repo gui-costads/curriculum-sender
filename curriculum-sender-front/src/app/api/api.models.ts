@@ -262,13 +262,35 @@ export type ApiErrorCode =
   | 'questions_failed'
   | LlmErrorCode;
 
+/** A right password. The session comes only after the code. */
+export interface PendingSignIn {
+  email: string;
+  /** Only while there is no second factor: what goes into the app. */
+  setup?: SecondFactorSetup;
+}
+
+export interface SecondFactorSetup {
+  key: string;
+  /** Black squares as an SVG path, `size` units on each side. */
+  qr: { size: number; path: string };
+}
+
+export interface SignedIn {
+  email: string;
+  /** Only after setting up the second factor; they cannot be read again. */
+  recoveryCodes?: string[];
+}
+
 /** About the session and invitations: only app/session/ deals with them. */
 export type SessionErrorCode =
   | 'signed_out'
   | 'credentials_invalid'
   | 'too_many_attempts'
   | 'busy'
+  | 'code_invalid'
+  | 'sign_in_expired'
   | 'invitation_invalid'
+  | 'recovery_invalid'
   | 'password_short'
   | 'password_long'
   | 'password_common';

@@ -58,8 +58,11 @@ describe('routes', () => {
     expect(await harness.navigateByUrl('/curriculo', ResumePage)).toBeInstanceOf(ResumePage);
   });
 
-  it('opens only the invitation without a session', () => {
-    expect(routes.filter((r) => r.data?.['open']).map((r) => r.path)).toEqual(['convite']);
+  it('opens only the links of invitation and recovery without a session', () => {
+    expect(routes.filter((r) => r.data?.['open']).map((r) => r.path)).toEqual([
+      'convite',
+      'recuperar',
+    ]);
   });
 
   it('guards the base resume against leaving unsaved changes', () => {

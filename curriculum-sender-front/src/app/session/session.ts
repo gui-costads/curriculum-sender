@@ -1,5 +1,6 @@
-import { ApplicationRef, Injectable, inject, signal } from '@angular/core';
+import { ApplicationRef, Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, Subject, firstValueFrom, take } from 'rxjs';
+import { SecondFactorSetup } from '../api/api.models';
 import { ApiService, apiError } from '../api/api.service';
 import { BrowserTabs } from './browser-tabs';
 
@@ -15,6 +16,15 @@ export type SessionState =
   'checking' | 'unreachable' | 'signed-out' | 'signed-in' | 'locked' | 'leaving';
 
 /**
+ * Where someone signing in is; null is the password.
+ * code:  the password was right; `setup` when there is no second factor yet
+ * codes: signed in, reading the recovery codes for the only time
+ */
+export type SignInStep =
+  | { kind: 'code'; email: string; setup?: SecondFactorSetup }
+  | { kind: 'codes'; email: string; codes: string[] };
+
+/**
  * Who is using the app. The session itself is a cookie no script can read:
  * this only follows what the API says about it. Hiding a page protects from
  * whoever looks at the screen; the data is protected by the API.
@@ -28,6 +38,13 @@ export class Session {
   readonly state = signal<SessionState>('checking');
   /** Who signed in; kept while locked, to notice if someone else comes back. */
   readonly email = signal<string | null>(null);
+
+  readonly step = signal<SignInStep | null>(null);
+  /** From the code on, the cookie is already the new person's. */
+  readonly pageIsSomeoneElses = computed(() => {
+    const step = this.step();
+    return step?.kind === 'codes' && this.email() !== null && this.email() !== step.email;
+  });
 
   // Tells the requests the API refused that they can go again.
   private readonly back = new Subject<void>();
@@ -46,10 +63,35 @@ export class Session {
     }
   }
 
+  /** The password; the code comes next. */
   async signIn(email: string, password: string): Promise<void> {
-    const signedIn = await firstValueFrom(this.api.signIn(email, password));
-    this.tabs.tell(signedIn);
-    this.enter(signedIn);
+    const pending = await firstValueFrom(this.api.signIn(email, password));
+    this.step.set({ kind: 'code', ...pending });
+  }
+
+  async enterCode(code: string): Promise<void> {
+    try {
+      const { email, recoveryCodes } = await firstValueFrom(this.api.enterCode(code));
+      this.tabs.tell(email);
+      this.step.set({ kind: 'codes', email, codes: recoveryCodes ?? [] });
+      if (!recoveryCodes) {
+        this.finish();
+      }
+    } catch (err) {
+      if (apiError(err).code === 'sign_in_expired') {
+        this.step.set(null);
+      }
+      throw err;
+    }
+  }
+
+  /** Opens the app, once the recovery codes were kept. */
+  finish(): void {
+    const step = this.step();
+    if (step?.kind === 'codes') {
+      this.enter(step.email);
+      this.step.set(null);
+    }
   }
 
   /** Fails, and changes nothing, if the API did not end the session. */

@@ -1,0 +1,25 @@
+.steps {
+  max-width: 34rem;
+  padding-left: var(--space-4);
+}
+
+.steps li {
+  margin-bottom: var(--space-3);
+}
+
+/* Black on white whatever the theme: that is what cameras read. */
+.qr {
+  display: block;
+  width: 14rem;
+  max-width: 100%;
+  margin: var(--space-3) 0;
+  border: 1px solid var(--rule);
+  background: #fff;
+  fill: #000;
+}
+
+.key {
+  display: block;
+  margin-top: var(--space-1);
+  font-family: var(--font-mono);
+}

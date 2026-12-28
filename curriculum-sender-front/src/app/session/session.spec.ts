@@ -47,6 +47,15 @@ describe('Session', () => {
     const done = session.signIn(email, 'cavalo bateria grampo');
     http.expectOne({ method: 'POST', url: '/api/session' }).flush({ email });
     await done;
+    await enterCode({ email });
+  }
+
+  async function enterCode(answer: { email: string; recoveryCodes?: string[] }) {
+    const done = session.enterCode('123456');
+    const sent = http.expectOne({ method: 'POST', url: '/api/session/code' });
+    expect(sent.request.body).toEqual({ code: '123456' });
+    sent.flush(answer);
+    await done;
   }
 
   it('finds the session the browser already has', async () => {
@@ -69,6 +78,58 @@ describe('Session', () => {
     http.expectOne('/api/session').error(new ProgressEvent('error'));
     await done;
     expect(session.state()).toBe('unreachable');
+  });
+
+  it('needs the code after the password', async () => {
+    const done = session.signIn('ada@example.com', 'cavalo bateria grampo');
+    http
+      .expectOne({ method: 'POST', url: '/api/session' })
+      .flush({ email: 'ada@example.com', setup: { key: 'KEY', qr: { size: 1, path: 'M0 0' } } });
+    await done;
+    expect(session.state()).not.toBe('signed-in');
+    expect(tabs.told).toEqual([]);
+    expect(session.step()).toEqual({
+      kind: 'code',
+      email: 'ada@example.com',
+      setup: { key: 'KEY', qr: { size: 1, path: 'M0 0' } },
+    });
+
+    // The session exists now, but the codes are shown only this once.
+    await enterCode({ email: 'ada@example.com', recoveryCodes: ['AAAA'] });
+    expect(tabs.told).toEqual(['ada@example.com']);
+    expect(session.state()).not.toBe('signed-in');
+    expect(session.step()).toEqual({ kind: 'codes', email: 'ada@example.com', codes: ['AAAA'] });
+
+    session.finish();
+    expect(session.state()).toBe('signed-in');
+    expect(session.step()).toBeNull();
+  });
+
+  it('goes back to the password when the sign-in expired, but not for a wrong code', async () => {
+    session.step.set({ kind: 'code', email: 'ada@example.com' });
+    for (const [code, left] of [
+      ['code_invalid', true],
+      ['sign_in_expired', false],
+    ] as const) {
+      const done = session.enterCode('000000');
+      http
+        .expectOne('/api/session/code')
+        .flush({ code, error: 'x' }, { status: 401, statusText: 'Unauthorized' });
+      await expect(done).rejects.toMatchObject({ status: 401 });
+      expect(session.step() !== null).toBe(left);
+    }
+  });
+
+  // From the second step on the cookie is Bia's: Ada's page must be gone even
+  // while Bia still reads the recovery codes.
+  it('says the open page is someone else’s while the codes are shown', async () => {
+    await signIn('ada@example.com');
+    session.step.set({ kind: 'code', email: 'bia@example.com' });
+    expect(session.pageIsSomeoneElses()).toBe(false);
+    await enterCode({ email: 'bia@example.com', recoveryCodes: ['AAAA'] });
+    expect(session.pageIsSomeoneElses()).toBe(true);
+    session.finish();
+    expect(session.state()).toBe('leaving');
   });
 
   it('locks the page when the session ends and sends the refused request again afterwards', async () => {

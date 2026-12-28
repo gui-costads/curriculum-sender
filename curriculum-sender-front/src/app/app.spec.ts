@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { App } from './app';
-import { Session, SessionState } from './session/session';
+import { Session, SessionState, SignInStep } from './session/session';
 
 @Component({ template: '<input class="typed" />' })
 class Page {
@@ -18,6 +18,8 @@ class OpenPage {}
 class FakeSession {
   state = signal<SessionState>('checking');
   email = signal<string | null>(null);
+  step = signal<SignInStep | null>(null);
+  pageIsSomeoneElses = signal(false);
   checks = 0;
   signedOut = 0;
   leave: () => Promise<void> = async () => undefined;
@@ -124,6 +126,19 @@ describe('App', () => {
 
     expect(page.querySelector('.typed')).toBeNull();
     expect(page.querySelector('app-sign-in')).toBeNull();
+  });
+
+  // Someone used a link in a browser where another person is signed in.
+  it('asks for the code even with a session, and removes a page of someone else', async () => {
+    const { fixture, page, session } = await render('/curriculo');
+    session.step.set({ kind: 'code', email: 'bia@example.com' });
+    await fixture.whenStable();
+    expect(page.querySelector('app-sign-in')).not.toBeNull();
+    expect(page.querySelector('.typed')!.closest('[hidden]')).not.toBeNull();
+
+    session.pageIsSomeoneElses.set(true);
+    await fixture.whenStable();
+    expect(page.querySelector('.typed')).toBeNull();
   });
 
   it('shows the invitation page to someone without a session', async () => {

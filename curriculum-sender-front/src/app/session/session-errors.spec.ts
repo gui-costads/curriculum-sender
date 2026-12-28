@@ -17,6 +17,9 @@ describe('sessionErrorMessage', () => {
     [failed(404, 'invitation_invalid'), 'convite'],
     [failed(422, 'password_common'), 'fácil de adivinhar'],
     [failed(503, 'busy'), 'ocupado'],
+    [failed(401, 'code_invalid'), 'código'],
+    [failed(401, 'sign_in_expired'), 'senha de novo'],
+    [failed(404, 'recovery_invalid'), 'Este link'],
     [failed(0), 'A API não respondeu'],
     [failed(500, 'whatever'), 'A API não respondeu'],
   ])('explains it in Portuguese (%#)', (err, text) => {

@@ -1,18 +1,30 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Session } from '../session';
+import { Session, SignInStep } from '../session';
 import { SignIn } from './sign-in';
 
 class FakeSession {
   state = signal('signed-out');
   email = signal<string | null>(null);
+  step = signal<SignInStep | null>(null);
   asked: string[][] = [];
+  codes: string[] = [];
+  finished = 0;
   answer: () => Promise<void> = async () => undefined;
 
   signIn(email: string, password: string) {
     this.asked.push([email, password]);
     return this.answer();
+  }
+
+  enterCode(code: string) {
+    this.codes.push(code);
+    return this.answer();
+  }
+
+  finish() {
+    this.finished++;
   }
 }
 
@@ -33,7 +45,7 @@ async function render(session: FakeSession) {
     page.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     await fixture.whenStable();
   };
-  return { page, input, send };
+  return { fixture, page, input, send };
 }
 
 describe('SignIn', () => {
@@ -85,5 +97,41 @@ describe('SignIn', () => {
 
     expect(page.textContent).toContain('Sua sessão terminou');
     expect(input('account-email').value).toBe('ada@example.com');
+  });
+
+  it('asks for the code after the password and explains a wrong one', async () => {
+    const session = new FakeSession();
+    session.step.set({ kind: 'code', email: 'ada@example.com' });
+    const { fixture, page, input } = await render(session);
+    expect(page.querySelector('#account-password')).toBeNull();
+    expect(input('account-code').autocomplete).toBe('one-time-code');
+
+    session.answer = () =>
+      Promise.reject(
+        new HttpErrorResponse({ status: 401, error: { code: 'code_invalid', error: 'x' } }),
+      );
+    input('account-code').value = '123456';
+    input('account-code').dispatchEvent(new Event('input'));
+    page.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await fixture.whenStable();
+
+    expect(session.codes).toEqual(['123456']);
+    expect(page.querySelector('[role="alert"]')?.textContent).toContain('código');
+
+    page.querySelector<HTMLButtonElement>('button.start-again')!.click();
+    await fixture.whenStable();
+    expect(session.step()).toBeNull();
+    expect(page.querySelector('#account-password')).not.toBeNull();
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('shows the recovery codes until the person says they are kept', async () => {
+    const session = new FakeSession();
+    session.step.set({ kind: 'codes', email: 'ada@example.com', codes: ['AAAA-1', 'BBBB-2'] });
+    const { page } = await render(session);
+    expect(page.textContent).toContain('AAAA-1');
+    expect(page.textContent).toContain('BBBB-2');
+    page.querySelector<HTMLButtonElement>('button.kept')!.click();
+    expect(session.finished).toBe(1);
   });
 });

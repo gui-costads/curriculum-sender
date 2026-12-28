@@ -1,0 +1,54 @@
+@if (setup(); as offered) {
+  <ol class="steps">
+    <li>
+      Instale um aplicativo autenticador no celular, como Google Authenticator, Microsoft
+      Authenticator ou Aegis. Muitos gerenciadores de senha também servem.
+    </li>
+    <li>
+      Leia este código com ele:
+      <svg
+        class="qr"
+        role="img"
+        aria-label="Código QR para o aplicativo autenticador"
+        [attr.viewBox]="viewBox()"
+        shape-rendering="crispEdges"
+      >
+        <path [attr.d]="offered.qr.path" />
+      </svg>
+      <span class="hint">Se não der para ler, digite esta chave no aplicativo:</span>
+      <code class="key">{{ key() }}</code>
+    </li>
+    <li>Digite abaixo os 6 números que ele mostrar.</li>
+  </ol>
+} @else {
+  <p class="lede">Digite os 6 números que o aplicativo autenticador mostra agora.</p>
+}
+
+<form novalidate (submit)="send($event)">
+  <div class="field">
+    <label for="account-code">Código</label>
+    <input
+      id="account-code"
+      type="text"
+      autocomplete="one-time-code"
+      autocapitalize="characters"
+      spellcheck="false"
+      [formField]="codeForm.code"
+    />
+    <app-field-errors [field]="codeForm.code" />
+    @if (!setup()) {
+      <p class="hint">
+        Sem o celular? Digite aqui um código de recuperação. Cada um funciona uma vez.
+      </p>
+    }
+  </div>
+  <ng-content />
+  <div class="row">
+    <button type="submit" class="btn btn-primary" [disabled]="sending()">
+      {{ setup() ? 'Ativar e entrar' : 'Entrar' }}
+    </button>
+    @if (sending()) {
+      <p role="status" class="working">Conferindo…</p>
+    }
+  </div>
+</form>

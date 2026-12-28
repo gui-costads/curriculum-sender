@@ -19,6 +19,10 @@ func (r *ownerRecorder) MonthlyTotals(ctx context.Context) (_ []usage.MonthlyTot
 	r.got, err = owner.FromContext(ctx)
 	return nil, err
 }
+func (r *ownerRecorder) CurrentBudget(ctx context.Context) (_ usage.Budget, err error) {
+	r.got, err = owner.FromContext(ctx)
+	return usage.Budget{}, err
+}
 
 func TestRouter_ActsAsTheSessionsOwner(t *testing.T) {
 	rec, sessions := &ownerRecorder{}, &fakeSessionManager{owner: owner.NewID()}

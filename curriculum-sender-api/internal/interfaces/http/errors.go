@@ -13,6 +13,7 @@ import (
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume/resumejson"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/tailoring"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/upstream"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 )
 
 // errorResponse is the body of every error: a summary plus, when there are
@@ -59,6 +60,12 @@ func writeDomainError(w http.ResponseWriter, err error) {
 
 	case errors.Is(err, account.ErrBusy):
 		writeCodedError(w, http.StatusServiceUnavailable, "busy", account.ErrBusy.Error(), nil)
+
+	// The Owner's own limits.
+	case errors.Is(err, usage.ErrLimitReached):
+		writeCodedError(w, http.StatusTooManyRequests, "spending_limit_reached", usage.ErrLimitReached.Error(), nil)
+	case errors.Is(err, usage.ErrCallInProgress):
+		writeCodedError(w, http.StatusConflict, "llm_call_in_progress", usage.ErrCallInProgress.Error(), nil)
 
 	// Claude unavailable: first, so it wins over the kind of the request
 	// (import, tailoring) it happened in.
@@ -131,6 +138,7 @@ var upstreamCodes = []struct {
 	{upstream.ErrNoCredit, "llm_no_credit"},
 	{upstream.ErrAuth, "llm_auth"},
 	{upstream.ErrModelUnknown, "llm_model_unknown"},
+	{upstream.ErrPriceUnknown, "llm_price_unknown"},
 	{upstream.ErrRateLimited, "llm_rate_limited"},
 	{upstream.ErrDown, "llm_unavailable"},
 }

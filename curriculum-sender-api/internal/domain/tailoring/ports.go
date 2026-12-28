@@ -29,6 +29,8 @@ type Request struct {
 // Implemented with Claude in infrastructure/llm; its output is never trusted
 // before NewTailoredResume checks it.
 type Tailor interface {
+	// The Result has the Usage even with an error, if there was an answer to
+	// pay for. The same goes for every other port of the LLM.
 	Tailor(ctx context.Context, req Request) (Result, error)
 }
 

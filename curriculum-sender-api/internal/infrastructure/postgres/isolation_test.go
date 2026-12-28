@@ -40,6 +40,7 @@ func fillAsTestOwner(t *testing.T, db *pgxpool.Pool) (job.Posting, resume.Versio
 		"import":    usages.SaveImport(ctx, u, savedAt),
 		"chat":      usages.SaveChat(ctx, u, savedAt),
 		"questions": usages.SaveQuestions(ctx, u, savedAt),
+		"call":      usages.Record(ctx, 1, savedAt),
 	} {
 		if err != nil {
 			t.Fatalf("saving %s: %v", name, err)
@@ -160,6 +161,8 @@ func TestIsolation_WithoutOwnerEveryRepositoryRefuses(t *testing.T) {
 		"usage import":    func() error { return usages.SaveImport(ctx, u, savedAt) },
 		"usage chat":      func() error { return usages.SaveChat(ctx, u, savedAt) },
 		"usage questions": func() error { return usages.SaveQuestions(ctx, u, savedAt) },
+		"usage budget":    func() error { _, err := usages.Budget(ctx, savedAt); return err },
+		"usage record":    func() error { return usages.Record(ctx, 1, savedAt) },
 		"usage monthly":   func() error { _, err := usages.MonthlyTotals(ctx); return err },
 	}
 	for name, call := range calls {
@@ -184,8 +187,8 @@ func ownerTables(t *testing.T, db *pgxpool.Pool) []string {
 		t.Fatal(err)
 	}
 	tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil || len(tables) != 8 {
-		t.Fatalf("tables with owner_id = %v, %v; want 8", tables, err)
+	if err != nil || len(tables) != 9 {
+		t.Fatalf("tables with owner_id = %v, %v; want 9", tables, err)
 	}
 	return tables
 }

@@ -55,6 +55,40 @@ func (r *UsageRepository) save(ctx context.Context, table string, u usage.Usage,
 	return nil
 }
 
+// Budget reads what the Owner spent since then and their limit.
+func (r *UsageRepository) Budget(ctx context.Context, since time.Time) (usage.Budget, error) {
+	b := usage.Budget{Limit: usage.DefaultMonthlyLimit}
+	err := asOwner(ctx, r.db, func(tx pgx.Tx, ownerID string) error {
+		var limit *int64
+		if err := tx.QueryRow(ctx, `
+			SELECT monthly_limit_micro_usd,
+			       (SELECT coalesce(sum(cost_micro_usd), 0)::bigint FROM llm_calls WHERE owner_id = $1 AND created_at >= $2)
+			  FROM accounts WHERE owner_id = $1`, ownerID, since.UTC()).Scan(&limit, &b.Spent); err != nil {
+			return err
+		}
+		if limit != nil {
+			b.Limit = *limit
+		}
+		return nil
+	})
+	if err != nil {
+		return usage.Budget{}, fmt.Errorf("reading the monthly budget: %w", err)
+	}
+	return b, nil
+}
+
+// Record adds one paid call.
+func (r *UsageRepository) Record(ctx context.Context, costMicroUSD int64, at time.Time) error {
+	err := asOwner(ctx, r.db, func(tx pgx.Tx, ownerID string) error {
+		_, err := tx.Exec(ctx, `INSERT INTO llm_calls (owner_id, created_at, cost_micro_usd) VALUES ($1, $2, $3)`, ownerID, at.UTC(), costMicroUSD)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("recording a call to the LLM: %w", err)
+	}
+	return nil
+}
+
 // monthlyTotalsSQL groups everything one Owner ($1) spent by UTC month, most
 // recent first. A generation saved before usage was recorded has NULL tokens and
 // cost: it counts as a generation whose cost is unknown.

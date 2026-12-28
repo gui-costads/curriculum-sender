@@ -40,10 +40,7 @@ With several files:
 func (c *Claude) Convert(ctx context.Context, docs []resume.Document) (resume.Resume, usage.Usage, error) {
 	text, spent, err := c.ask(ctx, convertPrompt, convertContent(docs), draftSchema, resume.ErrConversionFailed)
 	if err != nil {
-		// A refused or unusable answer was billed too, but with no draft
-		// there is nothing for the Owner to see it with; it stays out of
-		// the totals (the Console has the exact bill).
-		return resume.Resume{}, usage.Usage{}, err
+		return resume.Resume{}, spent, err
 	}
 	draft, err := parseDraft(text)
 	return draft, spent, err

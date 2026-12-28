@@ -19,6 +19,7 @@ import (
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/application"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/account"
+	spending "github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/password"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/postgres"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/secretbox"
@@ -30,6 +31,7 @@ const usage = `Uso:
   accounts enable EMAIL                     reativa a conta
   accounts recover [--reset-second-factor] EMAIL
                                             cria um link de uso único, válido por 1 hora, para trocar a senha
+  accounts limit EMAIL DOLARES              muda quanto a pessoa pode gastar com o Claude por mês (padrão: 1); 0 bloqueia
   accounts new-key                          cria a chave do segundo fator (SECOND_FACTOR_KEY)
 
   --existing-data         entrega à pessoa os dados salvos antes de existirem contas
@@ -42,6 +44,7 @@ type service interface {
 	Invite(ctx context.Context, email string, existingData bool) (application.Invited, error)
 	Disable(ctx context.Context, email string) error
 	Enable(ctx context.Context, email string) error
+	SetMonthlyLimit(ctx context.Context, email, dollars string) error
 	Recover(ctx context.Context, email string, resetSecondFactor bool) (application.Recovering, error)
 }
 
@@ -92,9 +95,13 @@ func execute(ctx context.Context, args []string, svc service, site string, out i
 	case "recover":
 		flags.BoolVar(&reset, "reset-second-factor", false, "")
 	}
-	// Options after the e-mail would be left in Args, so exactly one is
-	// required: a misplaced --existing-data is an error, never ignored.
-	if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 1 {
+	want := 1
+	if args[0] == "limit" {
+		want = 2
+	}
+	// Options after the e-mail would be left in Args, so the count is
+	// exact: a misplaced --existing-data is an error, never ignored.
+	if err := flags.Parse(args[1:]); err != nil || flags.NArg() != want {
 		return errUsage
 	}
 	email := flags.Arg(0)
@@ -122,6 +129,11 @@ func execute(ctx context.Context, args []string, svc service, site string, out i
 		if reset {
 			fmt.Fprintln(out, "\nAtenção: este link também remove o segundo fator. Quem o abrir entra na conta só com ele.")
 		}
+	case "limit":
+		if err := svc.SetMonthlyLimit(ctx, email, flags.Arg(1)); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Limite mudado: até US$ %s por mês. Vale já para a próxima chamada.\n", flags.Arg(1))
 	case "disable":
 		if err := svc.Disable(ctx, email); err != nil {
 			return err
@@ -166,6 +178,8 @@ func explain(err error) string {
 		return "este e-mail já tem uma conta. Se ela estiver desativada, use enable."
 	case errors.Is(err, account.ErrNotFound):
 		return "não existe conta com este e-mail."
+	case errors.Is(err, spending.ErrLimitInvalid):
+		return "o limite precisa ser um valor em dólares de 0 a 1000, como 5 ou 2.50."
 	case errors.Is(err, account.ErrDisabled):
 		return "a conta está desativada. Reative com enable antes de recuperar."
 	case errors.Is(err, account.ErrNoExistingData):

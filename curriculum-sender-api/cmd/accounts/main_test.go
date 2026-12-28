@@ -38,6 +38,11 @@ func (f *fakeService) Enable(_ context.Context, email string) error {
 	return f.err
 }
 
+func (f *fakeService) SetMonthlyLimit(_ context.Context, email, dollars string) error {
+	f.calls = append(f.calls, "limit "+email+" "+dollars)
+	return f.err
+}
+
 func (f *fakeService) Recover(_ context.Context, email string, reset bool) (application.Recovering, error) {
 	call := "recover " + email
 	if reset {
@@ -51,6 +56,7 @@ func TestExecute(t *testing.T) {
 	tests := []struct{ args, call, out string }{
 		{"invite ada@x.com", "invite ada@x.com", "https://cv.example.com/convite#TOKEN"},
 		{"invite --existing-data ada@x.com", "invite ada@x.com existing", "/convite#TOKEN"},
+		{"limit ada@x.com 2.50", "limit ada@x.com 2.50", "US$ 2.50"},
 		{"recover ada@x.com", "recover ada@x.com", "https://cv.example.com/recuperar#TOKEN"},
 		{"recover --reset-second-factor ada@x.com", "recover ada@x.com reset", "segundo fator"},
 		{"disable ada@x.com", "disable ada@x.com", "desativada"},
@@ -69,7 +75,7 @@ func TestExecute(t *testing.T) {
 
 // A misplaced option must not be ignored: it decides who receives the data.
 func TestExecute_WrongUsageDoesNothing(t *testing.T) {
-	for _, args := range []string{"", "invite", "remove ada@x.com", "invite ada@x.com --existing-data", "invite a@x.com b@x.com", "disable --existing-data a@x.com", "recover", "recover a@x.com --reset-second-factor", "invite --reset-second-factor a@x.com"} {
+	for _, args := range []string{"", "invite", "remove ada@x.com", "invite ada@x.com --existing-data", "invite a@x.com b@x.com", "disable --existing-data a@x.com", "limit a@x.com", "limit a@x.com 1 2", "disable a@x.com 5", "limit a@x.com -1 --x", "recover", "recover a@x.com --reset-second-factor", "invite --reset-second-factor a@x.com"} {
 		f := &fakeService{}
 		if err := execute(context.Background(), strings.Fields(args), f, "https://x.com", &bytes.Buffer{}); !errors.Is(err, errUsage) || len(f.calls) != 0 {
 			t.Errorf("%q: error = %v, calls = %v", args, err, f.calls)

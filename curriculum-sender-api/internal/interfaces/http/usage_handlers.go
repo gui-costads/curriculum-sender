@@ -10,12 +10,17 @@ import (
 // UsageReader gives the LLM spend per month (application.UsageService).
 type UsageReader interface {
 	MonthlyTotals(ctx context.Context) ([]usage.MonthlyTotal, error)
+	CurrentBudget(ctx context.Context) (usage.Budget, error)
 }
 
 type usageHandlers struct{ reader UsageReader }
 
 type monthlyUsageResponse struct {
-	Months []monthResponse `json:"months"` // most recent first; [] when nothing was spent
+	// Months has the answers that were used, most recent first ([]: none).
+	Months []monthResponse `json:"months"`
+	// This month against the limit, counting answers that were not used too.
+	SpentMicroUSD int64 `json:"spentMicroUsd"`
+	LimitMicroUSD int64 `json:"limitMicroUsd"`
 }
 
 type monthResponse struct {
@@ -37,9 +42,14 @@ func (h usageHandlers) monthly(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, err)
 		return
 	}
+	budget, err := h.reader.CurrentBudget(r.Context())
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
 	months := make([]monthResponse, 0, len(totals))
 	for _, m := range totals {
 		months = append(months, monthResponse(m))
 	}
-	writeJSON(w, http.StatusOK, monthlyUsageResponse{Months: months})
+	writeJSON(w, http.StatusOK, monthlyUsageResponse{Months: months, SpentMicroUSD: budget.Spent, LimitMicroUSD: budget.Limit})
 }

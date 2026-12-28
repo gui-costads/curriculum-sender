@@ -40,11 +40,11 @@ func (c *Claude) Explain(ctx context.Context, req tailoring.ExplainRequest) (tai
 		},
 	}, tailoring.ErrChatFailed)
 	if err != nil {
-		return tailoring.Answer{}, err
+		return tailoring.Answer{Usage: spent}, err
 	}
 	answer, err := parseChat(text)
 	if err != nil {
-		return tailoring.Answer{}, err
+		return tailoring.Answer{Usage: spent}, err
 	}
 	answer.Usage = spent
 	return answer, nil

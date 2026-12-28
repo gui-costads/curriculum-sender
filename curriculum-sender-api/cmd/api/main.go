@@ -128,17 +128,19 @@ func run() error {
 
 // newHandler wires concrete adapter -> use case -> HTTP. It is separate from
 // run so the isolation test exercises the same wiring as the real server.
-func newHandler(db *pgxpool.Pool, claude *llm.Claude, box *secretbox.Box, cfg api.Config) http.Handler {
+func newHandler(db *pgxpool.Pool, client *llm.Claude, box *secretbox.Box, cfg api.Config) http.Handler {
 	resumeRepo := postgres.NewResumeRepository(db)
 	resumes := application.NewResumeService(resumeRepo, time.Now)
 	jobRepo := postgres.NewJobRepository(db)
 	tailoredRepo := postgres.NewTailoredResumeRepository(db)
 	jobFetcher := fetcher.New()
+	usageRepo := postgres.NewUsageRepository(db)
+	// Every service gets the metered Claude, never the client itself.
+	claude := application.NewMeter(client, usageRepo, time.Now)
 	tailoringSvc := application.NewTailoringService(
 		resumeRepo, jobRepo, jobFetcher,
 		claude, tailoredRepo, time.Now,
 	)
-	usageRepo := postgres.NewUsageRepository(db)
 	letterRepo := postgres.NewCoverLetterRepository(db)
 	jobs := application.NewJobService(jobRepo, tailoredRepo, resumeRepo, postgres.NewIgnoredTermsRepository(db), letterRepo)
 	letters := application.NewCoverLetterService(jobRepo, tailoredRepo, resumeRepo, claude, letterRepo, time.Now)
@@ -151,7 +153,7 @@ func newHandler(db *pgxpool.Pool, claude *llm.Claude, box *secretbox.Box, cfg ap
 	importer := application.NewImportService(claude, docx.Text, usageRepo, time.Now)
 
 	return api.NewRouter(
-		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude, Ignored: jobs, Usage: application.NewUsageService(usageRepo), Letters: letters, Chat: chat, Questions: questions, Sessions: sessions, Invitations: accounts, Recoveries: accounts},
+		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude, Ignored: jobs, Usage: application.NewUsageService(usageRepo, usageRepo, time.Now), Letters: letters, Chat: chat, Questions: questions, Sessions: sessions, Invitations: accounts, Recoveries: accounts},
 		cfg,
 	)
 }
@@ -187,6 +189,9 @@ func newServer(addr string, handler http.Handler) *http.Server {
 // network does not delay the server. The API starts either way: the base
 // resume and the history work without Claude.
 func checkClaude(ctx context.Context, claude *llm.Claude, model string) {
+	if !claude.PriceKnown() {
+		slog.Warn("this model has no known price, so the monthly limit cannot hold: every call will be refused (choose another ANTHROPIC_MODEL or add its price to llm/pricing.go)", "model", model)
+	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	if err := claude.Check(ctx); err != nil {

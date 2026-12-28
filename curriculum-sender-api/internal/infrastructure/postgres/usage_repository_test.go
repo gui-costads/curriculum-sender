@@ -3,10 +3,12 @@
 package postgres
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 	"time"
 
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/account"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/tailoring"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 )
@@ -112,5 +114,38 @@ func TestUsageRepository_CountsQuestionRounds(t *testing.T) {
 	want := usage.MonthlyTotal{Month: "2026-12", QuestionRounds: 1, InputTokens: 2000, OutputTokens: 300, CostMicroUSD: 350}
 	if err != nil || len(got) != 1 || got[0] != want {
 		t.Errorf("MonthlyTotals = %+v, %v; want %+v", got, err, want)
+	}
+}
+
+// Only this month's calls count, and only the Owner's own (the isolation
+// tests cover other people's rows).
+func TestUsageRepository_BudgetCountsTheMonth(t *testing.T) {
+	db := newTestDB(t)
+	ctx := asTestOwner()
+	repo := NewUsageRepository(db)
+	month := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	if _, err := repo.Budget(ctx, month); err == nil {
+		t.Error("without an account there is no limit to trust: want an error")
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO accounts (owner_id, email, password_hash, created_at) SELECT id, 'x@example.com', 'x', now() FROM owners WHERE id = $1`, string(testOwner)); err != nil {
+		t.Fatal(err)
+	}
+	for at, cost := range map[time.Time]int64{month.Add(-time.Second): 1000, month: 20, month.AddDate(0, 0, 27): 3} {
+		if err := repo.Record(ctx, cost, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := repo.Budget(ctx, month); err != nil || got != (usage.Budget{Spent: 23, Limit: usage.DefaultMonthlyLimit}) {
+		t.Errorf("Budget = %+v, %v", got, err)
+	}
+	accounts := NewAccountRepository(db)
+	if err := accounts.SetMonthlyLimit(ctx, testOwner, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := repo.Budget(ctx, month); err != nil || got.Limit != 0 {
+		t.Errorf("a limit of zero must not become the default: %+v, %v", got, err)
+	}
+	if err := accounts.SetMonthlyLimit(ctx, "6f1c3e1a-0000-4000-8000-0000000000ff", 5); !errors.Is(err, account.ErrNotFound) {
+		t.Errorf("unknown account: %v", err)
 	}
 }

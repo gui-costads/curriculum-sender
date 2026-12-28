@@ -152,6 +152,14 @@ func (r *AccountRepository) SetDisabled(ctx context.Context, a account.Account) 
 	})
 }
 
+func (r *AccountRepository) SetMonthlyLimit(ctx context.Context, id owner.ID, microUSD int64) error {
+	tag, err := r.db.Exec(ctx, `UPDATE accounts SET monthly_limit_micro_usd = $2 WHERE owner_id = $1`, string(id), microUSD)
+	if err == nil && tag.RowsAffected() == 0 {
+		err = account.ErrNotFound
+	}
+	return err
+}
+
 // endAccess ends an Account's Sessions and unfinished sign-ins. The caller
 // has already changed the row in accounts, which makes the sign-ins under way
 // wait and then see the change.

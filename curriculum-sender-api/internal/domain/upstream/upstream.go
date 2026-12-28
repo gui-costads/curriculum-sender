@@ -25,6 +25,9 @@ var (
 	// ErrModelUnknown: the configured model name does not exist (a typo in
 	// ANTHROPIC_MODEL, or a model that was retired).
 	ErrModelUnknown = domainerr.New(ErrUnavailable, "the configured LLM model does not exist")
+	// ErrPriceUnknown: the configured model has no price in our table, so
+	// what it spends could not be held to a limit.
+	ErrPriceUnknown = domainerr.New(ErrUnavailable, "the configured LLM model has no known price")
 	// ErrRateLimited: too many requests for now, even after the SDK's retries.
 	ErrRateLimited = domainerr.New(ErrUnavailable, "the LLM service is rate limiting the requests")
 	// ErrDown: overloaded, failing or unreachable, even after the SDK's retries.

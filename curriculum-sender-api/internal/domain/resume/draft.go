@@ -31,7 +31,8 @@ type Document struct {
 // Converter turns 1..N documents into a single ResumeDraft, merging the
 // content of all of them. Implemented with Claude in infrastructure/llm.
 type Converter interface {
-	// The usage is what the conversion cost at the LLM (zero if unknown).
+	// The usage is what the conversion cost at the LLM (zero if
+	// there was no answer), also when it returns an error.
 	Convert(ctx context.Context, docs []Document) (Resume, usage.Usage, error)
 }
 

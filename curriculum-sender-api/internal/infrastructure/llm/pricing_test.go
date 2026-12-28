@@ -61,3 +61,22 @@ func TestUsageOf(t *testing.T) {
 		})
 	}
 }
+
+func TestPriceKnown(t *testing.T) {
+	for model, want := range map[string]bool{"claude-haiku-5-5": true, "claude-haiku-4-5-20251001": true, "claude-new-9": false, "": false} {
+		if got := (&Claude{model: model}).PriceKnown(); got != want {
+			t.Errorf("PriceKnown(%q) = %v", model, got)
+		}
+	}
+}
+
+// An unknown cost counts at the dearest price: $50 per million tokens.
+func TestCharge(t *testing.T) {
+	c := &Claude{}
+	if got := c.Charge(usage.Usage{InputTokens: 9, CostMicroUSD: 440, CostKnown: true}); got != 440 {
+		t.Errorf("known = %d", got)
+	}
+	if got := c.Charge(usage.Usage{InputTokens: 600, OutputTokens: 400}); got != 50_000 {
+		t.Errorf("unknown = %d, want 50000", got)
+	}
+}

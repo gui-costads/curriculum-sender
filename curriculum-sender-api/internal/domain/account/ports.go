@@ -36,6 +36,9 @@ type Repository interface {
 	// SetDisabled stores whether the Account is disabled; disabling also
 	// ends its Sessions, Challenges and RecoveryLink.
 	SetDisabled(ctx context.Context, a Account) error
+	// SetMonthlyLimit stores what the Account may spend per month, in
+	// millionths of a dollar.
+	SetMonthlyLimit(ctx context.Context, id owner.ID, microUSD int64) error
 	// SaveRecoveryLink replaces the pending one of the same Account.
 	SaveRecoveryLink(ctx context.Context, r RecoveryLink) error
 	// FindRecoveryLink returns ErrRecoveryInvalid when there is none.

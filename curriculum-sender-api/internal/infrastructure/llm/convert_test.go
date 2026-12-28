@@ -64,7 +64,7 @@ func TestConvert_Failures(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			api := api
-			if _, _, err := api.start(t).Convert(context.Background(), sampleDocs()); !errors.Is(err, resume.ErrConversionFailed) {
+			if _, spent, err := api.start(t).Convert(context.Background(), sampleDocs()); !errors.Is(err, resume.ErrConversionFailed) || spent.CostMicroUSD != 440 {
 				t.Errorf("err = %v, want ErrConversionFailed", err)
 			}
 		})

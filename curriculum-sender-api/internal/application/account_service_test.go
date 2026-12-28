@@ -11,6 +11,7 @@ import (
 )
 
 type fakeAccounts struct {
+	limits      map[owner.ID]int64
 	unclaimed   owner.ID
 	invitations map[account.TokenHash]account.Invitation
 	accounts    map[string]account.Account
@@ -77,6 +78,11 @@ func (f *fakeAccounts) ResetPassword(_ context.Context, r account.RecoveryLink, 
 }
 
 // fakeHasher counts the calls: hashing is expensive on purpose.
+func (f *fakeAccounts) SetMonthlyLimit(_ context.Context, id owner.ID, microUSD int64) error {
+	f.limits = map[owner.ID]int64{id: microUSD}
+	return nil
+}
+
 type fakeHasher struct{ calls, verified int }
 
 func (h *fakeHasher) Hash(_ context.Context, p string) (string, error) {
@@ -318,5 +324,29 @@ func TestAccountService_ExpiredRecovery(t *testing.T) {
 	}
 	if err := svc.ResetPassword(ctx, link.Token, goodPassword, ""); !errors.Is(err, account.ErrRecoveryInvalid) {
 		t.Errorf("ResetPassword: %v", err)
+	}
+}
+
+func TestAccountService_SetMonthlyLimit(t *testing.T) {
+	now := time.Now()
+	svc, repo, _ := newAccountFixture(&now)
+	ctx := context.Background()
+	inv, _ := svc.Invite(ctx, "ada@example.com", false)
+	if _, err := svc.Accept(ctx, inv.Token, "cavalo bateria grampo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SetMonthlyLimit(ctx, "Ada@example.com", "2,50"); err != nil || len(repo.limits) != 1 {
+		t.Fatalf("limits = %v, %v", repo.limits, err)
+	}
+	for _, got := range repo.limits {
+		if got != 2_500_000 {
+			t.Errorf("limit = %d", got)
+		}
+	}
+	if err := svc.SetMonthlyLimit(ctx, "bia@example.com", "1"); !errors.Is(err, account.ErrNotFound) {
+		t.Errorf("no account: %v", err)
+	}
+	if err := svc.SetMonthlyLimit(ctx, "ada@example.com", "1.234"); err == nil {
+		t.Error("ambiguous amount accepted")
 	}
 }

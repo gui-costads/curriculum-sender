@@ -19,11 +19,11 @@ func (c *Claude) Tailor(ctx context.Context, req tailoring.Request) (tailoring.R
 		[]anthropic.BetaContentBlockParamUnion{anthropic.NewBetaTextBlock(msg)},
 		tailorSchema, tailoring.ErrTailorFailed)
 	if err != nil {
-		return tailoring.Result{}, err
+		return tailoring.Result{Usage: spent}, err
 	}
 	result, err := parseOutput(text)
 	if err != nil {
-		return tailoring.Result{}, err
+		return tailoring.Result{Usage: spent}, err
 	}
 	result.Usage = spent
 	return result, nil

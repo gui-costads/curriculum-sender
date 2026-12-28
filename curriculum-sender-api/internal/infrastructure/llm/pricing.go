@@ -1,6 +1,8 @@
 package llm
 
 import (
+	"regexp"
+
 	"github.com/anthropics/anthropic-sdk-go/v2"
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
@@ -35,6 +37,31 @@ var prices = map[string]price{
 	"claude-haiku-5-5":  {100_000, 500_000},
 	"claude-haiku-4-5":  {1_000_000, 5_000_000},
 }
+
+// PriceKnown says whether the configured model is in the table.
+func (c *Claude) PriceKnown() bool {
+	_, ok := prices[undated(c.model)]
+	return ok
+}
+
+// Charge is what a call counts against a spending limit. With an unknown
+// cost, every token is counted at the dearest price of the table: never free.
+func (c *Claude) Charge(u usage.Usage) int64 {
+	if u.CostKnown {
+		return u.CostMicroUSD
+	}
+	var dearest int64
+	for _, p := range prices {
+		dearest = max(dearest, p.input, p.output)
+	}
+	return ((u.InputTokens+u.OutputTokens)*dearest + 999_999) / 1_000_000
+}
+
+var dateSuffix = regexp.MustCompile(`-\d{8}$`)
+
+// undated takes the date off a model's full name: claude-haiku-4-5-20251001
+// is billed as claude-haiku-4-5.
+func undated(model string) string { return dateSuffix.ReplaceAllString(model, "") }
 
 // Claude Haiku 5.5 charges more for a request whose prompt is over 100,000
 // tokens (each request on its own).
@@ -81,11 +108,11 @@ func usageOf(m *anthropic.BetaMessage) usage.Usage {
 // Not known: a model without a price, or prompt caching (not used here;
 // its prices are not in the table).
 func costOf(a attempt) (int64, bool) {
-	p, ok := prices[a.model]
+	p, ok := prices[undated(a.model)]
 	if !ok || a.cached > 0 {
 		return 0, false
 	}
-	if a.model == "claude-haiku-5-5" && a.input > haikuLongPrompt {
+	if undated(a.model) == "claude-haiku-5-5" && a.input > haikuLongPrompt {
 		p = haikuLongPrice
 	}
 	return (a.input*p.input + a.output*p.output + 500_000) / 1_000_000, true

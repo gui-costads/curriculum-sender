@@ -19,11 +19,11 @@ func (c *Claude) WriteCoverLetter(ctx context.Context, req tailoring.LetterReque
 		[]anthropic.BetaContentBlockParamUnion{anthropic.NewBetaTextBlock(msg)},
 		letterSchema, tailoring.ErrLetterFailed)
 	if err != nil {
-		return tailoring.LetterResult{}, err
+		return tailoring.LetterResult{Usage: spent}, err
 	}
 	result, err := parseLetter(text)
 	if err != nil {
-		return tailoring.LetterResult{}, err
+		return tailoring.LetterResult{Usage: spent}, err
 	}
 	result.Usage = spent
 	return result, nil

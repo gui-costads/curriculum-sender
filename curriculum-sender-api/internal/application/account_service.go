@@ -9,6 +9,7 @@ import (
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/account"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/owner"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/usage"
 )
 
 // AccountService creates Accounts by Invitation, turns them on and off and
@@ -133,6 +134,20 @@ func (s *AccountService) Disable(ctx context.Context, email string) error {
 // Enable undoes Disable.
 func (s *AccountService) Enable(ctx context.Context, email string) error {
 	return s.change(ctx, email, account.Account.Enable)
+}
+
+// SetMonthlyLimit changes how much the Account may spend with the LLM per
+// month, given in dollars ("2.50").
+func (s *AccountService) SetMonthlyLimit(ctx context.Context, email, dollars string) error {
+	limit, err := usage.ParseLimit(dollars)
+	if err != nil {
+		return err
+	}
+	a, err := s.find(ctx, email)
+	if err != nil {
+		return err
+	}
+	return s.repo.SetMonthlyLimit(ctx, a.OwnerID(), limit)
 }
 
 func (s *AccountService) change(ctx context.Context, email string, fn func(account.Account) account.Account) error {

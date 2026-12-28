@@ -25,11 +25,11 @@ func (c *Claude) AskQuestions(ctx context.Context, req tailoring.QuestionRequest
 		},
 	}, tailoring.ErrQuestionsFailed)
 	if err != nil {
-		return tailoring.Questions{}, err
+		return tailoring.Questions{Usage: spent}, err
 	}
 	list, err := parseQuestions(text)
 	if err != nil {
-		return tailoring.Questions{}, err
+		return tailoring.Questions{Usage: spent}, err
 	}
 	return tailoring.Questions{List: list, Usage: spent}, nil
 }

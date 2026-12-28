@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/account"
@@ -15,6 +16,9 @@ type AccountService struct {
 	repo   account.Repository
 	hasher account.Hasher
 	now    func() time.Time
+	// accepting has the hash of each token being accepted right now. A
+	// sync.Map is a map several requests can use at once.
+	accepting sync.Map
 }
 
 func NewAccountService(repo account.Repository, hasher account.Hasher, now func() time.Time) *AccountService {
@@ -72,9 +76,15 @@ func (s *AccountService) invitation(ctx context.Context, hash account.TokenHash)
 }
 
 // Accept creates the Account of whoever holds the token. The hash comes
-// last: it is expensive, and only a valid Invitation may cause one.
+// last: it is expensive, and only a valid Invitation may cause one, one at a
+// time (account.ErrBusy): it is spent only at the end, so the same request
+// sent many times would otherwise fill the queue everyone signs in through.
 func (s *AccountService) Accept(ctx context.Context, token, password string) (account.Account, error) {
 	hash := account.HashToken(token)
+	if _, busy := s.accepting.LoadOrStore(hash, true); busy {
+		return account.Account{}, account.ErrBusy
+	}
+	defer s.accepting.Delete(hash)
 	inv, err := s.invitation(ctx, hash)
 	if err != nil {
 		return account.Account{}, err

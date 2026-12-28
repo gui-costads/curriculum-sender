@@ -16,6 +16,7 @@ describe('sessionErrorMessage', () => {
     [failed(429, 'too_many_attempts'), 'Espere alguns minutos'],
     [failed(404, 'invitation_invalid'), 'convite'],
     [failed(422, 'password_common'), 'fácil de adivinhar'],
+    [failed(503, 'busy'), 'ocupado'],
     [failed(0), 'A API não respondeu'],
     [failed(500, 'whatever'), 'A API não respondeu'],
   ])('explains it in Portuguese (%#)', (err, text) => {

@@ -4,6 +4,7 @@ import { apiError } from '../api/api.service';
 
 const messages: Partial<Record<ApiErrorCode | SessionErrorCode, string>> = {
   credentials_invalid: 'E-mail ou senha incorretos.',
+  busy: 'O servidor está ocupado agora. Espere alguns segundos e tente de novo.',
   invitation_invalid:
     'Este convite não vale mais: já foi usado, venceu ou foi trocado por um mais novo. Peça outro a quem convidou você.',
   password_short: 'A senha precisa ter pelo menos 12 caracteres.',

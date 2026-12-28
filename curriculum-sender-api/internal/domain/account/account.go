@@ -20,6 +20,8 @@ var (
 	ErrEmailInvalid = domainerr.New(ErrInvalid, "the e-mail is not valid")
 	ErrNotFound     = errors.New("account not found")
 	ErrEmailTaken   = errors.New("this e-mail already has an account")
+	// ErrBusy: too many passwords are being checked; trying again soon works.
+	ErrBusy = errors.New("too busy to check a password now")
 )
 
 const maxEmail = 254 // the longest address SMTP can carry

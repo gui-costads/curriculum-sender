@@ -191,3 +191,57 @@ func TestAccountService_InvitedEmail(t *testing.T) {
 		t.Errorf("expired: error = %v, want ErrInvitationInvalid", err)
 	}
 }
+
+// slowHasher stays in Hash until released.
+type slowHasher struct {
+	fakeHasher
+	started, release chan struct{}
+}
+
+func (h *slowHasher) Hash(ctx context.Context, p string) (string, error) {
+	h.started <- struct{}{}
+	<-h.release
+	return h.fakeHasher.Hash(ctx, p)
+}
+
+// One invitation is worth one hash at a time: sending the same accept many
+// times must not fill the queue everyone's sign-in goes through.
+func TestAccountService_AcceptOneAtATime(t *testing.T) {
+	now := time.Now()
+	_, repo, _ := newAccountFixture(&now)
+	h := &slowHasher{started: make(chan struct{}, 2), release: make(chan struct{})}
+	svc := NewAccountService(repo, h, time.Now)
+	ctx := context.Background()
+	inv, err := svc.Invite(ctx, "ada@example.com", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first := make(chan error, 1)
+	go func() {
+		_, err := svc.Accept(ctx, inv.Token, goodPassword)
+		first <- err
+	}()
+	<-h.started
+	second := make(chan error, 1)
+	go func() {
+		_, err := svc.Accept(ctx, inv.Token, goodPassword)
+		second <- err
+	}()
+	select {
+	case err := <-second:
+		if !errors.Is(err, account.ErrBusy) {
+			t.Errorf("second at the same time: error = %v, want ErrBusy", err)
+		}
+	case <-h.started:
+		t.Error("the same invitation started a second hash")
+	}
+	close(h.release)
+	if err := <-first; err != nil {
+		t.Errorf("first: %v", err)
+	}
+	// The invitation is free again, and spent.
+	if _, err := svc.Accept(ctx, inv.Token, goodPassword); !errors.Is(err, account.ErrInvitationInvalid) {
+		t.Errorf("afterwards: error = %v, want ErrInvitationInvalid", err)
+	}
+}

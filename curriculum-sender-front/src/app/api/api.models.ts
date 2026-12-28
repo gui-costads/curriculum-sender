@@ -267,6 +267,7 @@ export type SessionErrorCode =
   | 'signed_out'
   | 'credentials_invalid'
   | 'too_many_attempts'
+  | 'busy'
   | 'invitation_invalid'
   | 'password_short'
   | 'password_long'

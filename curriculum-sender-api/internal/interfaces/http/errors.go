@@ -51,6 +51,9 @@ func writeDomainError(w http.ResponseWriter, err error) {
 		w.Header().Set("Retry-After", strconv.Itoa(seconds))
 		writeCodedError(w, http.StatusTooManyRequests, "too_many_attempts", "too many attempts, wait before trying again", nil)
 
+	case errors.Is(err, account.ErrBusy):
+		writeCodedError(w, http.StatusServiceUnavailable, "busy", account.ErrBusy.Error(), nil)
+
 	// Claude unavailable: first, so it wins over the kind of the request
 	// (import, tailoring) it happened in.
 	case errors.Is(err, upstream.ErrUnavailable):

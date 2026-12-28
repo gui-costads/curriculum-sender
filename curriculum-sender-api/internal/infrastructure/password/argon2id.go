@@ -14,6 +14,8 @@ import (
 
 	"golang.org/x/crypto/argon2"
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/account"
 )
 
 type params struct {
@@ -39,6 +41,11 @@ var ErrDamagedHash = errors.New("the stored password hash cannot be read")
 // burst of sign-ins would use up the server's memory.
 var slots = make(chan struct{}, 2)
 
+// waiting is the queue for a slot; when it is full, the next one is refused.
+// It is longer than what one address may send before it has to wait (20
+// mistakes, account.CheckAttempt), so a single address cannot fill it.
+var waiting = make(chan struct{}, 32)
+
 // Argon2id implements account.Hasher.
 type Argon2id struct{}
 
@@ -53,8 +60,8 @@ func (Argon2id) Hash(ctx context.Context, password string) (string, error) {
 }
 
 // Verify reports whether password is the one behind hash. The error is only
-// for a hash that cannot be read or a ctx that ended, never for a wrong
-// password. An empty hash matches nothing and takes just as long.
+// for a hash that cannot be read, a full queue (account.ErrBusy) or a ctx
+// that ended, never for a wrong password. An empty hash matches nothing and takes just as long.
 func (Argon2id) Verify(ctx context.Context, password, hash string) (bool, error) {
 	if hash == "" {
 		_, err := inSlot(ctx, func() string { return encode(password, make([]byte, saltSize), current) })
@@ -87,14 +94,22 @@ func (Argon2id) Verify(ctx context.Context, password, hash string) (bool, error)
 	return subtle.ConstantTimeCompare([]byte(again), []byte(hash)) == 1, nil
 }
 
-// inSlot runs fn when there is a free slot, or gives up when ctx ends. The
-// channel is a semaphore: sending takes a slot, receiving gives it back.
+// inSlot runs fn when there is a free slot, or gives up when ctx ends or the
+// queue is full. The channels are semaphores: sending takes a place,
+// receiving gives it back.
 func inSlot(ctx context.Context, fn func() string) (string, error) {
 	select {
+	case waiting <- struct{}{}:
+	default: // makes the select not wait: no place, no queue
+		return "", account.ErrBusy
+	}
+	select {
 	case slots <- struct{}{}:
+		<-waiting
 		defer func() { <-slots }()
 		return fn(), nil
 	case <-ctx.Done():
+		<-waiting
 		return "", ctx.Err()
 	}
 }

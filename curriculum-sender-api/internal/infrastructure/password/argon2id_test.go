@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/account"
 )
 
 func TestHashAndVerify(t *testing.T) {
@@ -105,5 +107,46 @@ func TestSlots(t *testing.T) {
 	}
 	if _, err := (Argon2id{}).Verify(short, "x", ""); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("Verify: error = %v", err)
+	}
+}
+
+// A full queue refuses at once: waiting without a limit would let a burst of
+// requests hold everyone else's sign-in for as long as it lasts.
+func TestQueueIsLimited(t *testing.T) {
+	for range cap(waiting) {
+		waiting <- struct{}{}
+	}
+	defer func() {
+		for range cap(waiting) {
+			<-waiting
+		}
+	}()
+	short, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	if _, err := (Argon2id{}).Hash(short, "x"); !errors.Is(err, account.ErrBusy) {
+		t.Errorf("Hash: error = %v, want ErrBusy", err)
+	}
+	if ok, err := (Argon2id{}).Verify(short, "x", ""); ok || !errors.Is(err, account.ErrBusy) {
+		t.Errorf("Verify = %v, %v; want ErrBusy", ok, err)
+	}
+}
+
+// Whoever gets a slot, or gives up, leaves the queue.
+func TestQueueEmptiesAgain(t *testing.T) {
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	for range cap(slots) {
+		slots <- struct{}{}
+	}
+	for range cap(waiting) + 1 {
+		if _, err := (Argon2id{}).Verify(gone, "x", ""); !errors.Is(err, context.Canceled) {
+			t.Errorf("Verify: error = %v, want context.Canceled", err)
+		}
+	}
+	for range cap(slots) {
+		<-slots
+	}
+	if _, err := (Argon2id{}).Hash(ctx, "x"); err != nil || len(waiting) != 0 {
+		t.Errorf("Hash: %v, %d still waiting", err, len(waiting))
 	}
 }

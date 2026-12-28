@@ -8,7 +8,8 @@ import (
 )
 
 // Hasher turns a password into what can be stored, and checks it. Both are
-// slow on purpose and may wait for their turn, so they take ctx.
+// slow on purpose and may wait for their turn, so they take ctx; when too
+// many are waiting already, they return ErrBusy.
 type Hasher interface {
 	Hash(ctx context.Context, password string) (string, error)
 	// Verify matches nothing when hash is empty, but takes as long as with a

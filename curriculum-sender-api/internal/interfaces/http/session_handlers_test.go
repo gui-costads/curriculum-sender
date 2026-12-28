@@ -70,6 +70,7 @@ func TestPostSession_Refused(t *testing.T) {
 	}{
 		{"wrong credentials", signInBody, "application/json", account.ErrCredentials, 401, "credentials_invalid", ""},
 		{"waiting", signInBody, "application/json", &account.TooManyAttemptsError{RetryAfter: 29*time.Second + time.Millisecond}, 429, "too_many_attempts", "30"},
+		{"too busy", signInBody, "application/json", account.ErrBusy, 503, "busy", ""},
 		{"not JSON", signInBody, "text/plain", nil, 415, "", ""},
 		{"unknown field", `{"email":"a","password":"SECRET","x":1}`, "application/json", nil, 400, "", ""},
 	}

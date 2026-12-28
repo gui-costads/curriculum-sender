@@ -121,3 +121,25 @@ func TestMigrate_EmptyDatabaseNeedsNoBackup(t *testing.T) {
 		t.Errorf("Migrate: %v", err)
 	}
 }
+
+// Since 0010 row-level security hides every row from a query without an
+// Owner, and Migrate has none: the data must still be noticed.
+func TestMigrate_OwnedDataWaitsForTheBackup(t *testing.T) {
+	db := oldDB(t)
+	ctx := context.Background()
+	if _, err := db.Exec(ctx, oldRows); err != nil {
+		t.Fatalf("inserting old rows: %v", err)
+	}
+	if err := Migrate(ctx, db, migrations.FS, ownersMigration); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+
+	const name = "9999_rewrite.sql"
+	next := fstest.MapFS{name: &fstest.MapFile{Data: []byte("-- requires-backup\nSELECT 1;")}}
+	if err := Migrate(ctx, db, next, ownersMigration); !errors.Is(err, ErrBackupNotConfirmed) {
+		t.Fatalf("error = %v, want ErrBackupNotConfirmed", err)
+	}
+	if err := Migrate(ctx, db, next, name); err != nil {
+		t.Errorf("confirmed: %v", err)
+	}
+}

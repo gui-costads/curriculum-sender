@@ -84,8 +84,18 @@ func applyOnce(ctx context.Context, db *pgxpool.Pool, migrations fs.FS, name, ba
 }
 
 // hasSavedData reports whether there is anything a failed migration could
-// lose: a saved resume or a job.
+// lose. Since migration 0010 every row has an Owner, and row-level security
+// hides all of them from here, where nobody is identified; owners itself is
+// not hidden, so it is the one to ask. Before 0010, a saved resume or a job.
 func hasSavedData(ctx context.Context, tx pgx.Tx) (has bool, err error) {
-	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM resume_versions) OR EXISTS (SELECT 1 FROM job_postings)`).Scan(&has)
+	var hasOwners bool
+	if err := tx.QueryRow(ctx, `SELECT to_regclass('owners') IS NOT NULL`).Scan(&hasOwners); err != nil {
+		return false, err
+	}
+	query := `SELECT EXISTS (SELECT 1 FROM resume_versions) OR EXISTS (SELECT 1 FROM job_postings)`
+	if hasOwners {
+		query = `SELECT EXISTS (SELECT 1 FROM owners)`
+	}
+	err = tx.QueryRow(ctx, query).Scan(&has)
 	return has, err
 }

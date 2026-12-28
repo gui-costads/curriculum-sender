@@ -171,7 +171,7 @@ func TestIsolation_WithoutOwnerEveryRepositoryRefuses(t *testing.T) {
 
 // openTables have no row-level security on purpose: they are read before
 // anyone is identified. They hold no resume, job or anything made from them.
-const openTables = `('owners', 'accounts', 'invitations', 'sessions', 'security_events', 'schema_migrations')`
+const openTables = `('owners', 'accounts', 'invitations', 'sessions', 'security_events', 'second_factors', 'recovery_codes', 'sign_in_challenges', 'recovery_links', 'schema_migrations')`
 
 // ownerTables lists the tables with an owner_id, straight from the catalog:
 // a table added later is covered by the tests below without editing them.

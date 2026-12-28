@@ -26,6 +26,8 @@ import (
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/llm"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/password"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/postgres"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/qrcode"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/secretbox"
 	// Our package is also named "http"; the alias avoids clashing with net/http.
 	api "github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/interfaces/http"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/interfaces/web"
@@ -48,6 +50,13 @@ func run() error {
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
 		return errors.New("DATABASE_URL is not set (see .env.example)")
+	}
+
+	// Encrypts the second factors. Required, never made up here: a key lost at
+	// the next start would lock everyone out.
+	box, err := secretbox.New(os.Getenv("SECOND_FACTOR_KEY"))
+	if err != nil {
+		return fmt.Errorf("SECOND_FACTOR_KEY: %w; `go run ./cmd/accounts new-key` makes one", err)
 	}
 
 	// ctx is cancelled when the process receives Ctrl+C (SIGINT) or SIGTERM.
@@ -82,7 +91,7 @@ func run() error {
 	// A missing key would otherwise show up only on the first job sent.
 	go checkClaude(ctx, claude, model)
 
-	srv := newServer(addr, newHandler(db, claude, api.Config{
+	srv := newServer(addr, newHandler(db, claude, box, api.Config{
 		AllowedHosts: allowedHosts,
 		// The front built into the binary (npm run build:api), same origin.
 		Front: web.New(web.Built()),
@@ -119,7 +128,7 @@ func run() error {
 
 // newHandler wires concrete adapter -> use case -> HTTP. It is separate from
 // run so the isolation test exercises the same wiring as the real server.
-func newHandler(db *pgxpool.Pool, claude *llm.Claude, cfg api.Config) http.Handler {
+func newHandler(db *pgxpool.Pool, claude *llm.Claude, box *secretbox.Box, cfg api.Config) http.Handler {
 	resumeRepo := postgres.NewResumeRepository(db)
 	resumes := application.NewResumeService(resumeRepo, time.Now)
 	jobRepo := postgres.NewJobRepository(db)
@@ -137,12 +146,12 @@ func newHandler(db *pgxpool.Pool, claude *llm.Claude, cfg api.Config) http.Handl
 	questions := application.NewQuestionService(resumeRepo, jobFetcher, claude, usageRepo, time.Now)
 	accountRepo := postgres.NewAccountRepository(db)
 	accounts := application.NewAccountService(accountRepo, password.Argon2id{}, time.Now)
-	sessions := application.NewSessionService(accountRepo, postgres.NewSessionRepository(db), password.Argon2id{}, time.Now)
+	sessions := application.NewSessionService(accountRepo, postgres.NewSessionRepository(db, box), password.Argon2id{}, qrcode.Draw, time.Now)
 	// docx.Text is a plain function: it is the dependency itself.
 	importer := application.NewImportService(claude, docx.Text, usageRepo, time.Now)
 
 	return api.NewRouter(
-		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude, Ignored: jobs, Usage: application.NewUsageService(usageRepo), Letters: letters, Chat: chat, Questions: questions, Sessions: sessions, Invitations: accounts},
+		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude, Ignored: jobs, Usage: application.NewUsageService(usageRepo), Letters: letters, Chat: chat, Questions: questions, Sessions: sessions, Invitations: accounts, Recoveries: accounts},
 		cfg,
 	)
 }

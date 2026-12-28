@@ -18,13 +18,21 @@ type fakeSessionManager struct {
 	err       error
 	owner     owner.ID
 	got       application.SignIn
+	code      application.EnterCode
+	setup     *application.SecondFactorSetup
+	recovery  []string
 	token     string
 	signedOut []string
 }
 
-func (f *fakeSessionManager) SignIn(_ context.Context, in application.SignIn) (application.SignedIn, error) {
+func (f *fakeSessionManager) SignIn(_ context.Context, in application.SignIn) (application.PendingSignIn, error) {
 	f.got = in
-	return application.SignedIn{Token: "NEWTOKEN", Email: "ada@example.com"}, f.err
+	return application.PendingSignIn{Challenge: "CHALLENGE", Email: "ada@example.com", Setup: f.setup}, f.err
+}
+
+func (f *fakeSessionManager) EnterCode(_ context.Context, in application.EnterCode) (application.SignedIn, error) {
+	f.code = in
+	return application.SignedIn{Token: "NEWTOKEN", Email: "ada@example.com", RecoveryCodes: f.recovery}, f.err
 }
 
 func (f *fakeSessionManager) Current(_ context.Context, token string) (application.CurrentSession, error) {
@@ -47,17 +55,74 @@ const signInBody = `{"email":"ada@example.com","password":"cavalo bateria grampo
 
 func TestPostSession(t *testing.T) {
 	f := &fakeSessionManager{}
-	rec := send(sessionRouter(f), "POST", "/api/session", signInBody, map[string]string{"Content-Type": "application/json", "Cookie": "__Host-session=OLD"})
+	rec := send(sessionRouter(f), "POST", "/api/session", signInBody, map[string]string{"Content-Type": "application/json"})
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"email":"ada@example.com"}` {
 		t.Fatalf("got %d %s", rec.Code, rec.Body)
 	}
-	if f.got.Password != "cavalo bateria grampo" || f.got.PreviousToken != "OLD" || f.got.Address != "192.0.2.1" { // httptest's address
+	if f.got.Password != "cavalo bateria grampo" || f.got.Address != "192.0.2.1" { // httptest's address
 		t.Errorf("asked with %+v", f.got)
 	}
+	// The password alone gives no session, only a short-lived cookie.
 	c := rec.Result().Cookies()
-	if len(c) != 1 || c[0].Name != "__Host-session" || c[0].Value != "NEWTOKEN" || !c[0].HttpOnly || !c[0].Secure ||
-		c[0].SameSite != http.SameSiteStrictMode || c[0].Path != "/" || c[0].Domain != "" || c[0].MaxAge != 30*24*60*60 {
-		t.Errorf("cookie = %+v", c)
+	if len(c) != 1 {
+		t.Fatalf("cookies = %v", c)
+	}
+	checkCookie(t, c[0], "__Host-sign-in", "CHALLENGE", 10*60)
+
+	f.setup = &application.SecondFactorSetup{Key: "KEY", QR: application.QRCode{Size: 33, Path: "M0 0h7v1h-7z"}}
+	rec = send(sessionRouter(f), "POST", "/api/session", signInBody, map[string]string{"Content-Type": "application/json"})
+	if want := `{"email":"ada@example.com","setup":{"key":"KEY","qr":{"size":33,"path":"M0 0h7v1h-7z"}}}`; strings.TrimSpace(rec.Body.String()) != want {
+		t.Errorf("setting up: %s, want %s", rec.Body, want)
+	}
+}
+
+func checkCookie(t *testing.T, c *http.Cookie, name, value string, maxAge int) {
+	t.Helper()
+	if c.Name != name || c.Value != value || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteStrictMode || c.Path != "/" || c.Domain != "" || c.MaxAge != maxAge {
+		t.Errorf("cookie = %+v, want %s=%s for %d s", c, name, value, maxAge)
+	}
+}
+
+func TestPostSessionCode(t *testing.T) {
+	f := &fakeSessionManager{}
+	headers := map[string]string{"Content-Type": "application/json", "Cookie": "__Host-sign-in=CHALLENGE; __Host-session=OLD"}
+	rec := send(sessionRouter(f), "POST", "/api/session/code", `{"code":"123456"}`, headers)
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"email":"ada@example.com"}` {
+		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
+	if want := (application.EnterCode{Challenge: "CHALLENGE", Code: "123456", Address: "192.0.2.1", PreviousToken: "OLD"}); f.code != want {
+		t.Errorf("asked with %+v", f.code)
+	}
+	c := rec.Result().Cookies()
+	if len(c) != 2 {
+		t.Fatalf("cookies = %v", c)
+	}
+	checkCookie(t, c[0], "__Host-session", "NEWTOKEN", 30*24*60*60)
+	checkCookie(t, c[1], "__Host-sign-in", "", -1)
+
+	f.recovery = []string{"AAAA-BBBB"}
+	rec = send(sessionRouter(f), "POST", "/api/session/code", `{"code":"123456"}`, headers)
+	if !strings.Contains(rec.Body.String(), `"recoveryCodes":["AAAA-BBBB"]`) {
+		t.Errorf("after setting up: %s", rec.Body)
+	}
+}
+
+func TestPostSessionCode_Refused(t *testing.T) {
+	for _, tt := range []struct {
+		body   string
+		err    error
+		status int
+		code   string
+	}{
+		{`{"code":"123456"}`, account.ErrCodeInvalid, 401, "code_invalid"},
+		{`{"code":"123456"}`, account.ErrChallengeInvalid, 401, "sign_in_expired"},
+		{`{"code":"123456"}`, &account.TooManyAttemptsError{RetryAfter: time.Minute}, 429, "too_many_attempts"},
+		{`{"code":"SECRET","x":1}`, nil, 400, ""},
+	} {
+		rec := send(sessionRouter(&fakeSessionManager{err: tt.err}), "POST", "/api/session/code", tt.body, map[string]string{"Content-Type": "application/json"})
+		if rec.Code != tt.status || decodeError(t, rec).Code != tt.code || len(rec.Result().Cookies()) != 0 || strings.Contains(rec.Body.String(), "SECRET") {
+			t.Errorf("%v: got %d %s", tt.err, rec.Code, rec.Body)
+		}
 	}
 }
 

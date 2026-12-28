@@ -21,14 +21,19 @@ import (
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/account"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/password"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/postgres"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/secretbox"
 )
 
 const usage = `Uso:
   accounts invite [--existing-data] EMAIL   cria um convite de uso único, válido por 48 horas
   accounts disable EMAIL                    desativa a conta, sem apagar nada
   accounts enable EMAIL                     reativa a conta
+  accounts recover [--reset-second-factor] EMAIL
+                                            cria um link de uso único, válido por 1 hora, para trocar a senha
+  accounts new-key                          cria a chave do segundo fator (SECOND_FACTOR_KEY)
 
-  --existing-data   entrega à pessoa os dados salvos antes de existirem contas`
+  --existing-data         entrega à pessoa os dados salvos antes de existirem contas
+  --reset-second-factor   também remove o segundo fator, para quem perdeu o aplicativo e os códigos`
 
 var errUsage = errors.New("comando inválido")
 
@@ -37,6 +42,7 @@ type service interface {
 	Invite(ctx context.Context, email string, existingData bool) (application.Invited, error)
 	Disable(ctx context.Context, email string) error
 	Enable(ctx context.Context, email string) error
+	Recover(ctx context.Context, email string, resetSecondFactor bool) (application.Recovering, error)
 }
 
 func main() {
@@ -50,6 +56,10 @@ func main() {
 }
 
 func run(args []string, out io.Writer) error {
+	if len(args) == 1 && args[0] == "new-key" {
+		fmt.Fprintf(out, "Acrescente esta linha ao .env e guarde uma cópia fora da máquina. Sem ela, todos precisam configurar o segundo fator de novo:\n\nSECOND_FACTOR_KEY=%s\n", secretbox.NewKey())
+		return nil
+	}
 	site, err := publicURL(os.Getenv("PUBLIC_URL"))
 	if err != nil {
 		return err
@@ -75,9 +85,12 @@ func execute(ctx context.Context, args []string, svc service, site string, out i
 	}
 	flags := flag.NewFlagSet("accounts", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	existing := false
-	if args[0] == "invite" {
+	existing, reset := false, false
+	switch args[0] {
+	case "invite":
 		flags.BoolVar(&existing, "existing-data", false, "")
+	case "recover":
+		flags.BoolVar(&reset, "reset-second-factor", false, "")
 	}
 	// Options after the e-mail would be left in Args, so exactly one is
 	// required: a misplaced --existing-data is an error, never ignored.
@@ -98,6 +111,16 @@ func execute(ctx context.Context, args []string, svc service, site string, out i
 			inv.ExpiresAt.Local().Format("02/01/2006 15:04"), site, inv.Token)
 		if inv.UnclaimedData {
 			fmt.Fprintln(out, "\nAtenção: há dados salvos sem conta, e este convite NÃO dá acesso a eles. Se forem desta pessoa, crie outro com --existing-data; ele substitui este.")
+		}
+	case "recover":
+		link, err := svc.Recover(ctx, email, reset)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Link criado, válido até %s. Confirme por voz ou pessoalmente quem está pedindo e envie só para a pessoa; ele não aparece de novo:\n\n%s/recuperar#%s\n",
+			link.ExpiresAt.Local().Format("02/01/2006 15:04"), site, link.Token)
+		if reset {
+			fmt.Fprintln(out, "\nAtenção: este link também remove o segundo fator. Quem o abrir entra na conta só com ele.")
 		}
 	case "disable":
 		if err := svc.Disable(ctx, email); err != nil {
@@ -143,6 +166,8 @@ func explain(err error) string {
 		return "este e-mail já tem uma conta. Se ela estiver desativada, use enable."
 	case errors.Is(err, account.ErrNotFound):
 		return "não existe conta com este e-mail."
+	case errors.Is(err, account.ErrDisabled):
+		return "a conta está desativada. Reative com enable antes de recuperar."
 	case errors.Is(err, account.ErrNoExistingData):
 		return "não há dados sem conta para entregar. Convide sem --existing-data."
 	case errors.Is(err, postgres.ErrSeveralOwners):

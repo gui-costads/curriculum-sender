@@ -11,12 +11,13 @@ import (
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/owner"
 )
 
-// AccountService creates Accounts by Invitation and turns them on and off.
+// AccountService creates Accounts by Invitation, turns them on and off and
+// lets people back in with a RecoveryLink.
 type AccountService struct {
 	repo   account.Repository
 	hasher account.Hasher
 	now    func() time.Time
-	// accepting has the hash of each token being accepted right now. A
+	// accepting has the hash of each link being used right now. A
 	// sync.Map is a map several requests can use at once.
 	accepting sync.Map
 }
@@ -75,26 +76,44 @@ func (s *AccountService) invitation(ctx context.Context, hash account.TokenHash)
 	return inv, inv.Check(s.now())
 }
 
-// Accept creates the Account of whoever holds the token. The hash comes
-// last: it is expensive, and only a valid Invitation may cause one, one at a
-// time (account.ErrBusy): it is spent only at the end, so the same request
-// sent many times would otherwise fill the queue everyone signs in through.
+// use lets one request at a time use a link (account.ErrBusy): it is spent
+// only at the end, so the same request sent many times would otherwise fill
+// the queue of hashes everyone signs in through. Call done at the end.
+func (s *AccountService) use(link account.TokenHash) (done func(), err error) {
+	if _, busy := s.accepting.LoadOrStore(link, true); busy {
+		return nil, account.ErrBusy
+	}
+	return func() { s.accepting.Delete(link) }, nil
+}
+
+// hashNew checks and hashes a chosen password. It comes after the link was
+// found valid: the hash is expensive, and nothing else may cause one.
+func (s *AccountService) hashNew(ctx context.Context, password string, e account.Email) (string, error) {
+	if err := account.CheckPassword(password, e); err != nil {
+		return "", err
+	}
+	hash, err := s.hasher.Hash(ctx, password)
+	if err != nil {
+		return "", fmt.Errorf("hashing the password: %w", err)
+	}
+	return hash, nil
+}
+
+// Accept creates the Account of whoever holds the token.
 func (s *AccountService) Accept(ctx context.Context, token, password string) (account.Account, error) {
 	hash := account.HashToken(token)
-	if _, busy := s.accepting.LoadOrStore(hash, true); busy {
-		return account.Account{}, account.ErrBusy
+	done, err := s.use(hash)
+	if err != nil {
+		return account.Account{}, err
 	}
-	defer s.accepting.Delete(hash)
+	defer done()
 	inv, err := s.invitation(ctx, hash)
 	if err != nil {
 		return account.Account{}, err
 	}
-	if err := account.CheckPassword(password, inv.Email()); err != nil {
-		return account.Account{}, err
-	}
-	passwordHash, err := s.hasher.Hash(ctx, password)
+	passwordHash, err := s.hashNew(ctx, password, inv.Email())
 	if err != nil {
-		return account.Account{}, fmt.Errorf("hashing the password: %w", err)
+		return account.Account{}, err
 	}
 	a, err := inv.Accept(passwordHash, s.now())
 	if err != nil {
@@ -117,13 +136,86 @@ func (s *AccountService) Enable(ctx context.Context, email string) error {
 }
 
 func (s *AccountService) change(ctx context.Context, email string, fn func(account.Account) account.Account) error {
-	e, err := account.ParseEmail(email)
+	a, err := s.find(ctx, email)
 	if err != nil {
 		return err
 	}
+	return s.repo.SetDisabled(ctx, fn(a))
+}
+
+func (s *AccountService) find(ctx context.Context, email string) (account.Account, error) {
+	e, err := account.ParseEmail(email)
+	if err != nil {
+		return account.Account{}, err
+	}
 	a, err := s.repo.FindByEmail(ctx, e)
 	if err != nil {
-		return fmt.Errorf("finding the account: %w", err)
+		return account.Account{}, fmt.Errorf("finding the account: %w", err)
 	}
-	return s.repo.SetDisabled(ctx, fn(a))
+	return a, nil
+}
+
+// Recovering is a new RecoveryLink as whoever sends it needs to see it. Token
+// is a secret and cannot be read again.
+type Recovering struct {
+	Token     string
+	ExpiresAt time.Time
+}
+
+// Recover creates a RecoveryLink. Nothing changes in the Account until it is
+// used, so a link made by mistake locks nobody out.
+func (s *AccountService) Recover(ctx context.Context, email string, resetSecondFactor bool) (Recovering, error) {
+	a, err := s.find(ctx, email)
+	if err != nil {
+		return Recovering{}, err
+	}
+	link, token, err := account.NewRecoveryLink(a, resetSecondFactor, s.now())
+	if err != nil {
+		return Recovering{}, err
+	}
+	if err := s.repo.SaveRecoveryLink(ctx, link); err != nil {
+		return Recovering{}, fmt.Errorf("saving the recovery link: %w", err)
+	}
+	return Recovering{Token: token, ExpiresAt: link.ExpiresAt()}, nil
+}
+
+// RecoveringEmail says whose Account the token recovers.
+func (s *AccountService) RecoveringEmail(ctx context.Context, token string) (string, error) {
+	link, err := s.recoveryLink(ctx, account.HashToken(token))
+	if err != nil {
+		return "", err
+	}
+	return link.Email().String(), nil
+}
+
+func (s *AccountService) recoveryLink(ctx context.Context, hash account.TokenHash) (account.RecoveryLink, error) {
+	link, err := s.repo.FindRecoveryLink(ctx, hash)
+	if err != nil {
+		return account.RecoveryLink{}, fmt.Errorf("finding the recovery link: %w", err)
+	}
+	return link, link.Check(s.now())
+}
+
+// ResetPassword gives a new password to the Account of whoever holds the
+// token and signs it out everywhere. The second factor is still asked for,
+// unless the link was made to remove it.
+func (s *AccountService) ResetPassword(ctx context.Context, token, password, address string) error {
+	hash := account.HashToken(token)
+	done, err := s.use(hash)
+	if err != nil {
+		return err
+	}
+	defer done()
+	link, err := s.recoveryLink(ctx, hash)
+	if err != nil {
+		return err
+	}
+	passwordHash, err := s.hashNew(ctx, password, link.Email())
+	if err != nil {
+		return err
+	}
+	if err := s.repo.ResetPassword(ctx, link, passwordHash, address, s.now()); err != nil {
+		return fmt.Errorf("resetting the password: %w", err)
+	}
+	return nil
 }

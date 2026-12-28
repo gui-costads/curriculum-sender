@@ -34,21 +34,40 @@ type Repository interface {
 	// FindByEmail returns ErrNotFound when there is none.
 	FindByEmail(ctx context.Context, e Email) (Account, error)
 	// SetDisabled stores whether the Account is disabled; disabling also
-	// ends its Sessions.
+	// ends its Sessions, Challenges and RecoveryLink.
 	SetDisabled(ctx context.Context, a Account) error
+	// SaveRecoveryLink replaces the pending one of the same Account.
+	SaveRecoveryLink(ctx context.Context, r RecoveryLink) error
+	// FindRecoveryLink returns ErrRecoveryInvalid when there is none.
+	FindRecoveryLink(ctx context.Context, hash TokenHash) (RecoveryLink, error)
+	// ResetPassword spends the link, stores the password, ends every Session
+	// and Challenge and, if the link says so, removes the second factor: all
+	// or nothing. It returns ErrRecoveryInvalid if the link was spent first.
+	ResetPassword(ctx context.Context, r RecoveryLink, passwordHash, address string, at time.Time) error
 }
 
 // SessionRepository keeps Sessions and the security log.
 type SessionRepository interface {
 	// BeginAttempt asks rule about the recent mistakes and, if it agrees,
 	// records the Attempt as one more mistake, both as a single step:
-	// simultaneous attempts are counted one by one. SignIn turns it into a
-	// success.
+	// simultaneous attempts are counted one by one. AcceptPassword turns it
+	// into a success.
 	BeginAttempt(ctx context.Context, a Attempt, rule AttemptRule) (id int64, err error)
-	// SignIn stores the Session, ends the previous one (zero: none) and marks
-	// the Attempt as a success. It returns ErrCredentials if the Account was
-	// disabled meanwhile.
-	SignIn(ctx context.Context, attemptID int64, s Session, previous TokenHash) error
+	HasSecondFactor(ctx context.Context, id owner.ID) (bool, error)
+	// AcceptPassword stores the Challenge and marks the Attempt as a success.
+	// It returns ErrCredentials if the Account was disabled or its password
+	// changed meanwhile.
+	AcceptPassword(ctx context.Context, attemptID int64, a Account, c Challenge) error
+	// FindChallenge returns ErrChallengeInvalid when there is none. It does
+	// not check the time (Challenge.Check).
+	FindChallenge(ctx context.Context, hash TokenHash) (Challenge, Email, error)
+	// BeginCode is BeginAttempt for a second-factor code.
+	BeginCode(ctx context.Context, id owner.ID, address string, at time.Time, rule func(Failures) error) (attemptID int64, err error)
+	// SignIn spends the Challenge, stores what the code changed and the
+	// Session, ends the previous one (zero: none) and marks the attempt as a
+	// success: all or nothing. It returns ErrChallengeInvalid if the Challenge
+	// is gone, and ErrCodeInvalid if the code was used by another request.
+	SignIn(ctx context.Context, attemptID int64, c TokenHash, step SecondStep, s Session, previous TokenHash) error
 	// FindSession returns ErrSessionInvalid when there is none or the
 	// Account is disabled. It does not check the dates (Session.Check).
 	FindSession(ctx context.Context, hash TokenHash) (Session, Email, error)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/application"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/account"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/infrastructure/secretbox"
 )
 
 type fakeService struct {
@@ -37,10 +38,21 @@ func (f *fakeService) Enable(_ context.Context, email string) error {
 	return f.err
 }
 
+func (f *fakeService) Recover(_ context.Context, email string, reset bool) (application.Recovering, error) {
+	call := "recover " + email
+	if reset {
+		call += " reset"
+	}
+	f.calls = append(f.calls, call)
+	return application.Recovering{Token: "TOKEN"}, f.err
+}
+
 func TestExecute(t *testing.T) {
 	tests := []struct{ args, call, out string }{
 		{"invite ada@x.com", "invite ada@x.com", "https://cv.example.com/convite#TOKEN"},
 		{"invite --existing-data ada@x.com", "invite ada@x.com existing", "/convite#TOKEN"},
+		{"recover ada@x.com", "recover ada@x.com", "https://cv.example.com/recuperar#TOKEN"},
+		{"recover --reset-second-factor ada@x.com", "recover ada@x.com reset", "segundo fator"},
 		{"disable ada@x.com", "disable ada@x.com", "desativada"},
 		{"enable ada@x.com", "enable ada@x.com", "ativada"},
 	}
@@ -57,7 +69,7 @@ func TestExecute(t *testing.T) {
 
 // A misplaced option must not be ignored: it decides who receives the data.
 func TestExecute_WrongUsageDoesNothing(t *testing.T) {
-	for _, args := range []string{"", "invite", "remove ada@x.com", "invite ada@x.com --existing-data", "invite a@x.com b@x.com", "disable --existing-data a@x.com"} {
+	for _, args := range []string{"", "invite", "remove ada@x.com", "invite ada@x.com --existing-data", "invite a@x.com b@x.com", "disable --existing-data a@x.com", "recover", "recover a@x.com --reset-second-factor", "invite --reset-second-factor a@x.com"} {
 		f := &fakeService{}
 		if err := execute(context.Background(), strings.Fields(args), f, "https://x.com", &bytes.Buffer{}); !errors.Is(err, errUsage) || len(f.calls) != 0 {
 			t.Errorf("%q: error = %v, calls = %v", args, err, f.calls)
@@ -96,5 +108,19 @@ func TestPublicURL(t *testing.T) {
 		if got, err := publicURL(bad); err == nil {
 			t.Errorf("publicURL(%q) = %q, want an error", bad, got)
 		}
+	}
+}
+
+// It needs no database: it runs before the API starts for the first time.
+func TestRun_NewKey(t *testing.T) {
+	t.Setenv("DATABASE_URL", "")
+	out := &bytes.Buffer{}
+	if err := run([]string{"new-key"}, out); err != nil {
+		t.Fatal(err)
+	}
+	_, rest, found := strings.Cut(out.String(), "SECOND_FACTOR_KEY=")
+	key, _, _ := strings.Cut(rest, "\n")
+	if _, err := secretbox.New(key); !found || err != nil {
+		t.Errorf("output does not have a key that works: %v", err)
 	}
 }

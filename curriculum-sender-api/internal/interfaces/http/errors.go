@@ -33,12 +33,18 @@ func writeDomainError(w http.ResponseWriter, err error) {
 	// Signing in.
 	case errors.Is(err, account.ErrCredentials):
 		writeCodedError(w, http.StatusUnauthorized, "credentials_invalid", account.ErrCredentials.Error(), nil)
+	case errors.Is(err, account.ErrCodeInvalid):
+		writeCodedError(w, http.StatusUnauthorized, "code_invalid", account.ErrCodeInvalid.Error(), nil)
+	case errors.Is(err, account.ErrChallengeInvalid):
+		writeCodedError(w, http.StatusUnauthorized, "sign_in_expired", account.ErrChallengeInvalid.Error(), nil)
 	case errors.Is(err, account.ErrSessionInvalid):
 		writeCodedError(w, http.StatusUnauthorized, "signed_out", account.ErrSessionInvalid.Error(), nil)
 	// Accepting an invitation. An e-mail that got an Account meanwhile is the
 	// same to the visitor: this link no longer works.
 	case errors.Is(err, account.ErrInvitationInvalid), errors.Is(err, account.ErrEmailTaken):
 		writeCodedError(w, http.StatusNotFound, "invitation_invalid", account.ErrInvitationInvalid.Error(), nil)
+	case errors.Is(err, account.ErrRecoveryInvalid):
+		writeCodedError(w, http.StatusNotFound, "recovery_invalid", account.ErrRecoveryInvalid.Error(), nil)
 	case errors.Is(err, account.ErrPasswordShort):
 		writeCodedError(w, http.StatusUnprocessableEntity, "password_short", account.ErrPasswordShort.Error(), nil)
 	case errors.Is(err, account.ErrPasswordLong):

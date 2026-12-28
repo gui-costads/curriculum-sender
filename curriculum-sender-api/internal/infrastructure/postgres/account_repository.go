@@ -145,8 +145,80 @@ func (r *AccountRepository) SetDisabled(ctx context.Context, a account.Account) 
 		if a.Active() {
 			return nil
 		}
-		_, err = tx.Exec(ctx, `DELETE FROM sessions WHERE owner_id = $1`, string(a.OwnerID()))
+		if _, err := tx.Exec(ctx, `DELETE FROM recovery_links WHERE owner_id = $1`, string(a.OwnerID())); err != nil {
+			return err
+		}
+		return endAccess(ctx, tx, a.OwnerID())
+	})
+}
+
+// endAccess ends an Account's Sessions and unfinished sign-ins. The caller
+// has already changed the row in accounts, which makes the sign-ins under way
+// wait and then see the change.
+func endAccess(ctx context.Context, tx pgx.Tx, id owner.ID) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE owner_id = $1`, string(id)); err != nil {
 		return err
+	}
+	_, err := tx.Exec(ctx, `DELETE FROM sign_in_challenges WHERE owner_id = $1`, string(id))
+	return err
+}
+
+func (r *AccountRepository) SaveRecoveryLink(ctx context.Context, l account.RecoveryLink) error {
+	hash := l.TokenHash()
+	_, err := r.db.Exec(ctx, `INSERT INTO recovery_links (token_hash, owner_id, reset_second_factor, created_at, expires_at)
+		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (owner_id) DO UPDATE SET token_hash = excluded.token_hash, reset_second_factor = excluded.reset_second_factor,
+			created_at = excluded.created_at, expires_at = excluded.expires_at`,
+		hash[:], string(l.OwnerID()), l.ResetsSecondFactor(), l.CreatedAt().UTC(), l.ExpiresAt().UTC())
+	return err
+}
+
+func (r *AccountRepository) FindRecoveryLink(ctx context.Context, hash account.TokenHash) (account.RecoveryLink, error) {
+	var ownerID, email string
+	var reset bool
+	var createdAt, expiresAt time.Time
+	err := r.db.QueryRow(ctx, `SELECT l.owner_id::text, a.email, l.reset_second_factor, l.created_at, l.expires_at
+		FROM recovery_links l JOIN accounts a USING (owner_id) WHERE l.token_hash = $1 AND a.disabled_at IS NULL`, hash[:]).
+		Scan(&ownerID, &email, &reset, &createdAt, &expiresAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return account.RecoveryLink{}, account.ErrRecoveryInvalid
+	}
+	if err != nil {
+		return account.RecoveryLink{}, err
+	}
+	id, err := owner.ParseID(ownerID)
+	if err != nil {
+		return account.RecoveryLink{}, err
+	}
+	e, err := account.ParseEmail(email)
+	return account.RestoreRecoveryLink(hash, id, e, reset, createdAt, expiresAt), err
+}
+
+func (r *AccountRepository) ResetPassword(ctx context.Context, l account.RecoveryLink, passwordHash, address string, at time.Time) error {
+	hash, id := l.TokenHash(), string(l.OwnerID())
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		// accounts first, as in every change to an Account: always locking in
+		// the same order avoids two requests waiting for each other.
+		tag, err := tx.Exec(ctx, `UPDATE accounts SET password_hash = $2 WHERE owner_id = $1 AND disabled_at IS NULL`, id, passwordHash)
+		if err != nil {
+			return err
+		}
+		spent, err := tx.Exec(ctx, `DELETE FROM recovery_links WHERE token_hash = $1 AND owner_id = $2`, hash[:], id)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 || spent.RowsAffected() == 0 {
+			return account.ErrRecoveryInvalid // undoes the new password
+		}
+		if l.ResetsSecondFactor() { // its recovery codes go with it
+			if _, err := tx.Exec(ctx, `DELETE FROM second_factors WHERE owner_id = $1`, id); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO security_events (at, kind, address, owner_id) VALUES ($1, 'password_reset', $2, $3)`, at.UTC(), address, id); err != nil {
+			return err
+		}
+		return endAccess(ctx, tx, l.OwnerID())
 	})
 }
 

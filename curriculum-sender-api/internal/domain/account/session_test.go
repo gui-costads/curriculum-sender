@@ -46,24 +46,26 @@ func TestSession_NeedsTouch(t *testing.T) {
 func TestCheckAttempt(t *testing.T) {
 	const none = time.Duration(0)
 	tests := []struct {
-		name            string
-		person, address int
-		wait            time.Duration
+		name                     string
+		person, address, network int
+		wait                     time.Duration
 	}{
-		{"first try", 0, 0, none},
-		{"4 mistakes", 4, 4, none},
-		{"5 mistakes", 5, 5, 30 * time.Second},
-		{"6 mistakes", 6, 6, time.Minute},
-		{"9 mistakes", 9, 9, 8 * time.Minute},
-		{"10 mistakes", 10, 10, 15 * time.Minute},
-		{"never more than 15 minutes", 100000, 100000, 15 * time.Minute},
-		{"many e-mails from one address", 1, 19, none},
-		{"too many e-mails from one address", 1, 20, 30 * time.Second},
+		{"first try", 0, 0, 0, none},
+		{"4 mistakes", 4, 4, 4, none},
+		{"5 mistakes", 5, 5, 5, 30 * time.Second},
+		{"6 mistakes", 6, 6, 6, time.Minute},
+		{"9 mistakes", 9, 9, 9, 8 * time.Minute},
+		{"10 mistakes", 10, 10, 10, 15 * time.Minute},
+		{"never more than 15 minutes", 100000, 100000, 100000, 15 * time.Minute},
+		{"many e-mails from one address", 1, 19, 19, none},
+		{"too many e-mails from one address", 1, 20, 20, 30 * time.Second},
+		{"many addresses of one network", 1, 1, 59, none},
+		{"too many addresses of one network", 1, 1, 60, 30 * time.Second},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			person, address := Failures{tt.person, now}, Failures{tt.address, now}
-			err := CheckAttempt(person, address, now)
+			person, address, network := Failures{tt.person, now}, Failures{tt.address, now}, Failures{tt.network, now}
+			err := CheckAttempt(person, address, network, now)
 			var wait *TooManyAttemptsError
 			if tt.wait == none {
 				if err != nil {
@@ -74,9 +76,23 @@ func TestCheckAttempt(t *testing.T) {
 			if !errors.As(err, &wait) || wait.RetryAfter != tt.wait {
 				t.Fatalf("error = %v, want a wait of %v", err, tt.wait)
 			}
-			if err := CheckAttempt(person, address, now.Add(tt.wait)); err != nil {
+			if err := CheckAttempt(person, address, network, now.Add(tt.wait)); err != nil {
 				t.Errorf("after waiting: %v (never a permanent block)", err)
 			}
 		})
+	}
+}
+
+// Whoever has an IPv6 /48 has 65,536 different /64: they also count together.
+func TestNewAttempt_Network(t *testing.T) {
+	for address, want := range map[string]string{
+		"203.0.113.7":       "203.0.113.7",
+		"2001:db8:1:2::/64": "2001:db8:1::/48",
+		"2001:db8:1:3::/64": "2001:db8:1::/48",
+		"unknown":           "unknown",
+	} {
+		if got := NewAttempt(Email{}, "", address, now).Network; got != want {
+			t.Errorf("network of %s = %s, want %s", address, got, want)
+		}
 	}
 }

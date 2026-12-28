@@ -62,7 +62,7 @@ func TestRoutes_AnotherOwnersDataDoesNotExist(t *testing.T) {
 	db := isolationDB(t)
 	ctx := context.Background()
 	ada, bia := signUp(t, db, "ada"), signUp(t, db, "bia")
-	h := newHandler(db, llm.New(llm.DefaultModel), api.Config{AllowedHosts: []string{"example.com"}})
+	h := newHandler(db, llm.New(llm.DefaultModel), testBox, api.Config{AllowedHosts: []string{"example.com"}})
 	cookies := map[owner.ID]*http.Cookie{} // each one's session, as the browser keeps it
 	as := func(id owner.ID, method, path, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -75,11 +75,7 @@ func TestRoutes_AnotherOwnersDataDoesNotExist(t *testing.T) {
 		return rec
 	}
 	for id, who := range map[owner.ID]string{ada: "ada", bia: "bia"} {
-		rec := as(id, "POST", "/api/session", `{"email":"`+who+`@example.com","password":"cavalo bateria `+who+`"}`)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s signing in: %d %s", who, rec.Code, rec.Body)
-		}
-		cookies[id] = rec.Result().Cookies()[0]
+		cookies[id], _, _ = firstSignIn(t, h, who+"@example.com", "cavalo bateria "+who)
 	}
 
 	const adasResume = `{"name":"Ada Lovelace","experiences":[{"company":"SecretCorp","role":"Dev","startDate":"2024-01","endDate":null,"highlights":["Built X"]}]}`

@@ -14,6 +14,8 @@ type fakeAccounts struct {
 	unclaimed   owner.ID
 	invitations map[account.TokenHash]account.Invitation
 	accounts    map[string]account.Account
+	recovery    map[account.TokenHash]account.RecoveryLink
+	resets      []string
 }
 
 func (f *fakeAccounts) UnclaimedOwner(context.Context) (owner.ID, error) {
@@ -52,6 +54,25 @@ func (f *fakeAccounts) FindByEmail(_ context.Context, e account.Email) (account.
 
 func (f *fakeAccounts) SetDisabled(_ context.Context, a account.Account) error {
 	f.accounts[a.Email().String()] = a
+	return nil
+}
+
+func (f *fakeAccounts) SaveRecoveryLink(_ context.Context, r account.RecoveryLink) error {
+	f.recovery = map[account.TokenHash]account.RecoveryLink{r.TokenHash(): r}
+	return nil
+}
+
+func (f *fakeAccounts) FindRecoveryLink(_ context.Context, h account.TokenHash) (account.RecoveryLink, error) {
+	r, ok := f.recovery[h]
+	if !ok {
+		return account.RecoveryLink{}, account.ErrRecoveryInvalid
+	}
+	return r, nil
+}
+
+func (f *fakeAccounts) ResetPassword(_ context.Context, r account.RecoveryLink, hash, address string, _ time.Time) error {
+	delete(f.recovery, r.TokenHash())
+	f.resets = append(f.resets, r.Email().String()+" "+hash+" "+address)
 	return nil
 }
 
@@ -243,5 +264,59 @@ func TestAccountService_AcceptOneAtATime(t *testing.T) {
 	// The invitation is free again, and spent.
 	if _, err := svc.Accept(ctx, inv.Token, goodPassword); !errors.Is(err, account.ErrInvitationInvalid) {
 		t.Errorf("afterwards: error = %v, want ErrInvitationInvalid", err)
+	}
+}
+
+func TestAccountService_Recover(t *testing.T) {
+	now := time.Now()
+	svc, repo, hasher := newAccountFixture(&now)
+	ctx := context.Background()
+	if _, err := svc.Recover(ctx, "ada@example.com", false); !errors.Is(err, account.ErrNotFound) {
+		t.Errorf("without an account: %v", err)
+	}
+	inv, _ := svc.Invite(ctx, "ada@example.com", false)
+	if _, err := svc.Accept(ctx, inv.Token, goodPassword); err != nil {
+		t.Fatal(err)
+	}
+	link, err := svc.Recover(ctx, " Ada@example.com", true)
+	if err != nil || !link.ExpiresAt.Equal(now.Add(time.Hour)) || !repo.recovery[account.HashToken(link.Token)].ResetsSecondFactor() {
+		t.Fatalf("Recover = %+v, %v", link, err)
+	}
+	if email, err := svc.RecoveringEmail(ctx, link.Token); err != nil || email != "ada@example.com" {
+		t.Errorf("RecoveringEmail = %q, %v", email, err)
+	}
+	before := hasher.calls
+	if err := svc.ResetPassword(ctx, link.Token, "senha1234567", "203.0.113.7"); !errors.Is(err, account.ErrPasswordCommon) {
+		t.Errorf("weak password: %v", err)
+	}
+	if err := svc.ResetPassword(ctx, "guess", goodPassword, "203.0.113.7"); !errors.Is(err, account.ErrRecoveryInvalid) || hasher.calls != before {
+		t.Errorf("unknown link: %v, %d hashes", err, hasher.calls-before)
+	}
+	if err := svc.ResetPassword(ctx, link.Token, goodPassword, "203.0.113.7"); err != nil {
+		t.Fatal(err)
+	}
+	if want := "ada@example.com hashed:" + goodPassword + " 203.0.113.7"; len(repo.resets) != 1 || repo.resets[0] != want {
+		t.Errorf("resets = %v", repo.resets)
+	}
+	if err := svc.ResetPassword(ctx, link.Token, goodPassword, ""); !errors.Is(err, account.ErrRecoveryInvalid) {
+		t.Errorf("the link worked twice: %v", err)
+	}
+}
+
+func TestAccountService_ExpiredRecovery(t *testing.T) {
+	now := time.Now()
+	svc, _, _ := newAccountFixture(&now)
+	ctx := context.Background()
+	inv, _ := svc.Invite(ctx, "ada@example.com", false)
+	if _, err := svc.Accept(ctx, inv.Token, goodPassword); err != nil {
+		t.Fatal(err)
+	}
+	link, _ := svc.Recover(ctx, "ada@example.com", false)
+	now = now.Add(time.Hour)
+	if _, err := svc.RecoveringEmail(ctx, link.Token); !errors.Is(err, account.ErrRecoveryInvalid) {
+		t.Errorf("RecoveringEmail: %v", err)
+	}
+	if err := svc.ResetPassword(ctx, link.Token, goodPassword, ""); !errors.Is(err, account.ErrRecoveryInvalid) {
+		t.Errorf("ResetPassword: %v", err)
 	}
 }

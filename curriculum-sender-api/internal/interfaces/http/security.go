@@ -30,7 +30,7 @@ type Config struct {
 
 // openPaths are the API's only routes that answer without a session: they are
 // how someone gets one.
-var openPaths = []string{sessionPath, invitationPath, invitationAcceptPath}
+var openPaths = []string{sessionPath, sessionCodePath, invitationPath, invitationAcceptPath, recoveryPath, recoveryAcceptPath}
 
 // identify makes the API routes act as the session's Owner, and stops here
 // whatever has no valid session. Every path under /api/ needs one unless it

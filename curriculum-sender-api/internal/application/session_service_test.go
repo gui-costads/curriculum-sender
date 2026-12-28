@@ -2,19 +2,30 @@ package application
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha1"
+	"encoding/base32"
+	"encoding/binary"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/account"
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/owner"
 )
 
 type fakeSessions struct {
-	refuse   error
-	attempts []account.Attempt
-	sessions map[account.TokenHash]account.Session
-	touched  int
-	email    account.Email
+	refuse, refuseCode error
+	attempts           []account.Attempt
+	codeAttempts       int
+	challenges         map[account.TokenHash]account.Challenge
+	factor             *account.SecondFactor
+	recovery           map[account.TokenHash]bool
+	sessions           map[account.TokenHash]account.Session
+	touched            int
+	email              account.Email
 }
 
 func (f *fakeSessions) BeginAttempt(_ context.Context, a account.Attempt, _ account.AttemptRule) (int64, error) {
@@ -25,7 +36,46 @@ func (f *fakeSessions) BeginAttempt(_ context.Context, a account.Attempt, _ acco
 	return int64(len(f.attempts)), nil
 }
 
-func (f *fakeSessions) SignIn(_ context.Context, _ int64, s account.Session, previous account.TokenHash) error {
+func (f *fakeSessions) HasSecondFactor(context.Context, owner.ID) (bool, error) {
+	return f.factor != nil, nil
+}
+
+func (f *fakeSessions) AcceptPassword(_ context.Context, _ int64, _ account.Account, c account.Challenge) error {
+	f.challenges[c.TokenHash()] = c
+	return nil
+}
+
+func (f *fakeSessions) FindChallenge(_ context.Context, h account.TokenHash) (account.Challenge, account.Email, error) {
+	c, ok := f.challenges[h]
+	if !ok {
+		return account.Challenge{}, account.Email{}, account.ErrChallengeInvalid
+	}
+	if !c.Setup() {
+		c = account.RestoreChallenge(h, c.OwnerID(), *f.factor, false, c.CreatedAt())
+	}
+	return c, f.email, nil
+}
+
+func (f *fakeSessions) BeginCode(_ context.Context, _ owner.ID, _ string, _ time.Time, _ func(account.Failures) error) (int64, error) {
+	if f.refuseCode != nil {
+		return 0, f.refuseCode
+	}
+	f.codeAttempts++
+	return 100, nil
+}
+
+func (f *fakeSessions) SignIn(_ context.Context, _ int64, c account.TokenHash, step account.SecondStep, s account.Session, previous account.TokenHash) error {
+	if step.SpentCode != nil {
+		if !f.recovery[*step.SpentCode] {
+			return account.ErrCodeInvalid
+		}
+		delete(f.recovery, *step.SpentCode)
+	}
+	for _, h := range step.NewCodes {
+		f.recovery[h] = true
+	}
+	f.factor = &step.Factor
+	delete(f.challenges, c)
 	delete(f.sessions, previous)
 	f.sessions[s.TokenHash()] = s
 	return nil
@@ -50,6 +100,8 @@ func (f *fakeSessions) SignOut(_ context.Context, h account.TokenHash, _ string,
 	return nil
 }
 
+func drawFake(text string) (QRCode, error) { return QRCode{Size: len(text), Path: "drawn"}, nil }
+
 func newSessionFixture(t *testing.T, now *time.Time) (*SessionService, *fakeSessions, *fakeAccounts, *fakeHasher) {
 	t.Helper()
 	accounts, repo, hasher := newAccountFixture(now)
@@ -61,21 +113,60 @@ func newSessionFixture(t *testing.T, now *time.Time) (*SessionService, *fakeSess
 	if err != nil {
 		t.Fatal(err)
 	}
-	sessions := &fakeSessions{sessions: map[account.TokenHash]account.Session{}, email: a.Email()}
-	return NewSessionService(repo, sessions, hasher, func() time.Time { return *now }), sessions, repo, hasher
+	sessions := &fakeSessions{challenges: map[account.TokenHash]account.Challenge{}, recovery: map[account.TokenHash]bool{},
+		sessions: map[account.TokenHash]account.Session{}, email: a.Email()}
+	return NewSessionService(repo, sessions, hasher, drawFake, func() time.Time { return *now }), sessions, repo, hasher
 }
 
-func TestSessionService_SignInUseAndSignOut(t *testing.T) {
+// appCode is what an authenticator app would show for key. Written apart
+// from the domain's code, so a mistake there is not repeated here.
+func appCode(t *testing.T, key string, at time.Time) string {
+	t.Helper()
+	secret, err := base32.StdEncoding.DecodeString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mac := hmac.New(sha1.New, secret)
+	mac.Write(binary.BigEndian.AppendUint64(nil, uint64(at.Unix()/30)))
+	sum := mac.Sum(nil)
+	return fmt.Sprintf("%06d", binary.BigEndian.Uint32(sum[sum[19]&15:])&0x7fffffff%1000000)
+}
+
+var adaSignIn = SignIn{Email: "ada@example.com", Password: goodPassword, Address: "203.0.113.7"}
+
+// enrol signs Ada in for the first time and returns her key.
+func enrol(t *testing.T, svc *SessionService, now time.Time) (SignedIn, string) {
+	t.Helper()
+	p, err := svc.SignIn(context.Background(), adaSignIn)
+	if err != nil || p.Setup == nil {
+		t.Fatalf("SignIn = %+v, %v", p, err)
+	}
+	in, err := svc.EnterCode(context.Background(), EnterCode{Challenge: p.Challenge, Code: appCode(t, p.Setup.Key, now)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return in, p.Setup.Key
+}
+
+func TestSessionService_FirstSignInSetsUpTheSecondFactor(t *testing.T) {
 	now := time.Now()
 	svc, sessions, repo, _ := newSessionFixture(t, &now)
 	ctx := context.Background()
-	in, err := svc.SignIn(ctx, SignIn{Email: " Ada@example.com", Password: goodPassword, Address: "203.0.113.7"})
-	if err != nil || in.Token == "" || in.Email != "ada@example.com" {
-		t.Fatalf("SignIn = %+v, %v", in, err)
+	p, err := svc.SignIn(ctx, SignIn{Email: " Ada@example.com", Password: goodPassword, Address: "203.0.113.7"})
+	if err != nil || p.Challenge == "" || p.Email != "ada@example.com" || p.Setup == nil || p.Setup.QR.Path != "drawn" {
+		t.Fatalf("SignIn = %+v, %v", p, err)
 	}
 	id := repo.accounts["ada@example.com"].OwnerID()
 	if a := sessions.attempts[0]; a.OwnerID != id || a.Address != "203.0.113.7" {
 		t.Errorf("attempt = %+v", a)
+	}
+	// The password alone gives no access.
+	if _, err := svc.Current(ctx, p.Challenge); !errors.Is(err, account.ErrSessionInvalid) || len(sessions.sessions) != 0 {
+		t.Errorf("the challenge works as a session: %v", err)
+	}
+	in, err := svc.EnterCode(ctx, EnterCode{Challenge: p.Challenge, Code: appCode(t, p.Setup.Key, now), Address: "203.0.113.7"})
+	if err != nil || in.Email != "ada@example.com" || len(in.RecoveryCodes) != 10 {
+		t.Fatalf("EnterCode = %+v, %v", in, err)
 	}
 	got, err := svc.Current(ctx, in.Token)
 	if err != nil || got.OwnerID != id || got.Email != "ada@example.com" || sessions.touched != 0 {
@@ -93,29 +184,66 @@ func TestSessionService_SignInUseAndSignOut(t *testing.T) {
 	}
 }
 
-func TestSessionService_ExpiredSession(t *testing.T) {
+func TestSessionService_LaterSignIns(t *testing.T) {
 	now := time.Now()
 	svc, sessions, _, _ := newSessionFixture(t, &now)
-	in, err := svc.SignIn(context.Background(), SignIn{Email: "ada@example.com", Password: goodPassword})
-	if err != nil {
-		t.Fatal(err)
+	ctx := context.Background()
+	first, key := enrol(t, svc, now)
+	now = now.Add(time.Minute)
+
+	p, err := svc.SignIn(ctx, adaSignIn)
+	if err != nil || p.Setup != nil {
+		t.Fatalf("the secret must never be shown again: %+v, %v", p, err)
 	}
-	now = now.Add(7 * 24 * time.Hour)
-	if _, err := svc.Current(context.Background(), in.Token); !errors.Is(err, account.ErrSessionInvalid) || sessions.touched != 0 {
-		t.Errorf("error = %v, touched = %d; an expired session must not come back", err, sessions.touched)
+	second, err := svc.EnterCode(ctx, EnterCode{Challenge: p.Challenge, Code: appCode(t, key, now), PreviousToken: first.Token})
+	if err != nil || second.RecoveryCodes != nil || second.Token == first.Token || len(sessions.sessions) != 1 {
+		t.Errorf("second = %+v, %v; %d sessions, want 1 (the previous one ends)", second, err, len(sessions.sessions))
+	}
+
+	code := strings.ToLower(first.RecoveryCodes[3])
+	for i, want := range []error{nil, account.ErrCodeInvalid} {
+		p, _ := svc.SignIn(ctx, adaSignIn)
+		if _, err := svc.EnterCode(ctx, EnterCode{Challenge: p.Challenge, Code: code}); !errors.Is(err, want) {
+			t.Errorf("recovery code, use %d: %v", i+1, err)
+		}
 	}
 }
 
-// Signing in again in the same browser ends the session it had.
-func TestSessionService_SignInReplacesThePreviousSession(t *testing.T) {
+func TestSessionService_EnterCodeRefused(t *testing.T) {
 	now := time.Now()
 	svc, sessions, _, _ := newSessionFixture(t, &now)
-	req := SignIn{Email: "ada@example.com", Password: goodPassword}
-	first, _ := svc.SignIn(context.Background(), req)
-	req.PreviousToken = first.Token
-	second, err := svc.SignIn(context.Background(), req)
-	if err != nil || second.Token == first.Token || len(sessions.sessions) != 1 {
-		t.Errorf("second = %+v, %v; %d sessions, want 1", second, err, len(sessions.sessions))
+	ctx := context.Background()
+	if _, err := svc.EnterCode(ctx, EnterCode{Challenge: "guess", Code: "123456"}); !errors.Is(err, account.ErrChallengeInvalid) || sessions.codeAttempts != 0 {
+		t.Errorf("no challenge: %v", err)
+	}
+	p, _ := svc.SignIn(ctx, adaSignIn)
+	if _, err := svc.EnterCode(ctx, EnterCode{Challenge: p.Challenge, Code: "nope"}); !errors.Is(err, account.ErrCodeInvalid) || sessions.codeAttempts != 1 {
+		t.Errorf("wrong code: %v, %d attempts", err, sessions.codeAttempts)
+	}
+	sessions.refuseCode = &account.TooManyAttemptsError{RetryAfter: time.Minute}
+	var wait *account.TooManyAttemptsError
+	right := EnterCode{Challenge: p.Challenge, Code: appCode(t, p.Setup.Key, now)}
+	if _, err := svc.EnterCode(ctx, right); !errors.As(err, &wait) {
+		t.Errorf("a right code while waiting: %v", err)
+	}
+	sessions.refuseCode = nil
+	now = now.Add(10 * time.Minute)
+	right.Code = appCode(t, p.Setup.Key, now)
+	if _, err := svc.EnterCode(ctx, right); !errors.Is(err, account.ErrChallengeInvalid) || sessions.codeAttempts != 1 {
+		t.Errorf("after 10 minutes: %v, %d attempts", err, sessions.codeAttempts)
+	}
+	if len(sessions.sessions) != 0 {
+		t.Error("a refusal started a session")
+	}
+}
+
+func TestSessionService_ExpiredSession(t *testing.T) {
+	now := time.Now()
+	svc, sessions, _, _ := newSessionFixture(t, &now)
+	in, _ := enrol(t, svc, now)
+	now = now.Add(7 * 24 * time.Hour)
+	if _, err := svc.Current(context.Background(), in.Token); !errors.Is(err, account.ErrSessionInvalid) || sessions.touched != 0 {
+		t.Errorf("error = %v, touched = %d; an expired session must not come back", err, sessions.touched)
 	}
 }
 
@@ -136,8 +264,8 @@ func TestSessionService_RefusalsLookTheSame(t *testing.T) {
 			if err != account.ErrCredentials { // the very same value, with nothing added
 				t.Errorf("error = %v, want exactly ErrCredentials", err)
 			}
-			if hasher.verified != 1 || len(sessions.attempts) != 1 || len(sessions.sessions) != 0 {
-				t.Errorf("verified %d, attempts %d, sessions %d; want 1, 1, 0", hasher.verified, len(sessions.attempts), len(sessions.sessions))
+			if hasher.verified != 1 || len(sessions.attempts) != 1 || len(sessions.challenges) != 0 {
+				t.Errorf("verified %d, attempts %d, challenges %d; want 1, 1, 0", hasher.verified, len(sessions.attempts), len(sessions.challenges))
 			}
 		})
 	}
@@ -148,7 +276,7 @@ func TestSessionService_WaitingCostsNothing(t *testing.T) {
 	svc, sessions, _, hasher := newSessionFixture(t, &now)
 	sessions.refuse = &account.TooManyAttemptsError{RetryAfter: time.Minute}
 	var wait *account.TooManyAttemptsError
-	if _, err := svc.SignIn(context.Background(), SignIn{Email: "ada@example.com", Password: goodPassword}); !errors.As(err, &wait) || hasher.verified != 0 {
+	if _, err := svc.SignIn(context.Background(), adaSignIn); !errors.As(err, &wait) || hasher.verified != 0 {
 		t.Errorf("error = %v, verified = %d", err, hasher.verified)
 	}
 	sessions.refuse = nil

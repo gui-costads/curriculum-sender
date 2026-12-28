@@ -21,6 +21,22 @@ _Avoid_: Cadastro, signup, registro
 O período em que um navegador fica conectado a uma **Account**; acaba ao sair, por falta de uso ou por prazo.
 _Avoid_: Login, token
 
+**SecondFactor**:
+O aplicativo autenticador que prova a posse do celular, além da senha; toda **Account** tem um.
+_Avoid_: 2FA, OTP, token
+
+**RecoveryCode**:
+Um código de uso único que substitui o **SecondFactor** quando o celular não está à mão.
+_Avoid_: Backup code, senha reserva
+
+**Challenge**:
+O intervalo curto entre a senha certa e o código do **SecondFactor**; ainda não é uma **Session**.
+_Avoid_: Sessão parcial, pré-login
+
+**RecoveryLink**:
+Um link de uso único e com prazo para trocar a senha de uma **Account**; pode também remover o **SecondFactor**.
+_Avoid_: Reset, invitation
+
 **Resume**:
 O currículo base do **Owner**, escrito por ele e única fonte de verdade sobre sua trajetória.
 _Avoid_: Master CV, perfil, currículo original

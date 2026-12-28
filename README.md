@@ -92,6 +92,7 @@ Edite o `.env` (ele é ignorado pelo git — nunca o commite):
 | `DATABASE_URL` | conexão com o banco principal (troque `CHANGE_ME` pela senha) |
 | `DATABASE_URL_TEST` | conexão com o banco de teste |
 | `MIGRATE_AFTER_BACKUP` | vazio. Só quando a API pedir um backup antes de atualizar o banco (veja "Backup") |
+| `SECOND_FACTOR_KEY` | obrigatória: cifra o segundo fator no banco. Crie com `go run ./cmd/accounts new-key` e guarde uma cópia fora da máquina |
 | `HTTP_PORT` | porta da API (padrão `8080`; o front espera `8080`, veja `curriculum-sender-front/proxy.conf.json`) |
 | `HTTP_HOST` | vazio = só esta máquina (`127.0.0.1`). Leia "Segurança" antes de mudar |
 | `HTTP_ALLOWED_HOSTS` | nomes extras aceitos quando você expõe a API de propósito |
@@ -163,7 +164,10 @@ go run ./cmd/accounts invite voce@exemplo.com
 ```
 
 O comando mostra um link que vale por 48 horas e só uma vez. Abra-o, escolha uma
-senha de 12 caracteres ou mais e comece por **Currículo** (importe ou preencha e
+senha de 12 caracteres ou mais e ative o **segundo fator**: leia o código QR com um
+aplicativo autenticador (Google Authenticator, Microsoft Authenticator, Aegis...) e
+digite os 6 números. Guarde os 10 códigos de recuperação que aparecem uma única vez:
+cada um substitui o celular uma vez. Depois comece por **Currículo** (importe ou preencha e
 salve), depois **Nova vaga**. O link aponta para `http://localhost:8080`; se você usa
 o `ng serve`, defina antes `PUBLIC_URL=http://localhost:4200` no `.env`.
 
@@ -174,7 +178,13 @@ o `ng serve`, defina antes `PUBLIC_URL=http://localhost:4200` no `.env`.
   usa a sua chave da Anthropic.
 - **Bloquear alguém:** `disable EMAIL` encerra as sessões e mantém os dados; `enable
   EMAIL` desfaz.
-- **Esqueceu a senha?** Ainda não há recuperação: guarde-a num gerenciador de senhas.
+- **Esqueceu a senha?** `recover EMAIL` cria um link de uso único, válido por 1 hora.
+  Trocar a senha encerra todas as sessões; o segundo fator continua valendo.
+- **Perdeu o celular e os códigos?** `recover --reset-second-factor EMAIL` também
+  remove o segundo fator. Quem abrir esse link entra na conta só com ele: confirme por
+  voz ou pessoalmente quem está pedindo.
+- **Atualizou de uma versão sem segundo fator?** Ponha `SECOND_FACTOR_KEY` no `.env`
+  antes de subir. Todos entram de novo e ativam o segundo fator nessa hora.
 
 ## Backup
 
@@ -212,14 +222,15 @@ no PATH), com `"$DATABASE_URL"`.
 **O arquivo tem o seu currículo:** guarde-o fora desta pasta (num disco externo ou
 numa nuvem com senha forte, de preferência criptografado). O `.gitignore` recusa
 `*.dump`, para ele não ir parar no GitHub por engano. A chave da Anthropic não está
-no backup: ela fica só no `.env`.
+no backup: ela fica só no `.env`. A `SECOND_FACTOR_KEY` também não: guarde uma cópia
+separada do backup, porque sem ela os segundos fatores do banco restaurado não abrem.
 
 ## Segurança
 
-Cada pessoa entra com e-mail e senha e só alcança os próprios dados; a separação é
+Cada pessoa entra com e-mail, senha e segundo fator e só alcança os próprios dados; a separação é
 conferida no Go e de novo no PostgreSQL. Quem tem acesso ao servidor ou ao banco
-ainda lê tudo. O segundo fator ainda não existe, então **não publique na internet**
-por enquanto. Por padrão:
+ainda lê tudo. A revisão de segurança final e o guia com proxy HTTPS ainda não existem,
+então **não publique na internet** por enquanto. Por padrão:
 
 - a API só escuta em `127.0.0.1` (esta máquina). Expor na rede (`HTTP_HOST=0.0.0.0`)
   é escolha sua, gera um aviso no log e exige HTTPS na frente (sem ele, as senhas

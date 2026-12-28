@@ -41,7 +41,7 @@ resumo, cada pessoa só alcança os próprios dados, depois de entrar, e a API n
 para ficar exposta sem HTTPS. São falhas, por exemplo:
 
 - ler ou alterar os dados de outra pessoa, ou qualquer dado sem entrar;
-- entrar sem a senha, criar conta sem convite ou continuar conectado depois de sair
+- entrar sem a senha ou sem o segundo fator, criar conta sem convite ou continuar conectado depois de sair
   ou de a conta ser desativada;
 - alcançar a API de outra máquina com a configuração padrão (`HTTP_HOST` vazio);
 - outra página aberta no navegador conseguir ler ou alterar dados (CSRF, *DNS

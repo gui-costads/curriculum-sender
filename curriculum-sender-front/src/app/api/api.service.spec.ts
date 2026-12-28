@@ -71,9 +71,11 @@ describe('ApiService', () => {
       unknownCost: 0,
     };
 
-    http.expectOne({ method: 'GET', url: '/api/usage/monthly' }).flush({ months: [month] });
+    http
+      .expectOne({ method: 'GET', url: '/api/usage/monthly' })
+      .flush({ months: [month], spentMicroUsd: 5, limitMicroUsd: 9 });
 
-    expect(await result).toEqual([month]);
+    expect(await result).toEqual({ months: [month], spentMicroUsd: 5, limitMicroUsd: 9 });
   });
 
   it('reads the job terms the coverage ignores', async () => {

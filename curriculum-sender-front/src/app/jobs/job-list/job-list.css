@@ -68,3 +68,7 @@
 .spend details p {
   margin: var(--space-1) 0 0;
 }
+
+.budget.reached {
+  color: var(--mark);
+}

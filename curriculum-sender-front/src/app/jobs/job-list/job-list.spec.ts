@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Observable, NEVER, of, throwError } from 'rxjs';
 import { ApiService } from '../../api/api.service';
-import { JobPosting, MonthlyUsage } from '../../api/api.models';
+import { JobPosting, MonthlyUsage, MonthlyUsageList } from '../../api/api.models';
 import { JobList } from './job-list';
 
 const postings: JobPosting[] = [
@@ -36,12 +36,11 @@ const december: MonthlyUsage = {
   unknownCost: 0,
 };
 const november: MonthlyUsage = { ...december, month: '2026-11', imports: 0, costMicroUsd: 2400 };
+const spent = (months: MonthlyUsage[], spentMicroUsd = 0): Observable<MonthlyUsageList> =>
+  of({ months, spentMicroUsd, limitMicroUsd: 1_000_000 });
 
 // A hand-written fake of the service: the component only needs these methods.
-async function render(
-  response: Observable<JobPosting[]>,
-  { wait = true, usage = of<MonthlyUsage[]>([]) } = {},
-) {
+async function render(response: Observable<JobPosting[]>, { wait = true, usage = spent([]) } = {}) {
   TestBed.configureTestingModule({
     imports: [JobList],
     providers: [
@@ -62,8 +61,20 @@ async function render(
 }
 
 describe('JobList', () => {
+  it('shows how much of the monthly limit is used, even with nothing saved', async () => {
+    let page = await render(of(postings), { usage: spent([], 250_000) });
+    // Intl writes a no-break space after the currency.
+    const text = page.querySelector('.budget')?.textContent?.replaceAll('\u00a0', ' ');
+    expect(text).toContain('US$ 0,25 de US$ 1,00');
+    expect(page.querySelector('.budget.reached')).toBeNull();
+
+    TestBed.resetTestingModule();
+    page = await render(of(postings), { usage: spent([december], 1_010_000) });
+    expect(page.querySelector('.budget.reached')?.textContent).toContain('dia 1º');
+  });
+
   it('shows what Claude cost in the latest month, as an estimate', async () => {
-    const page = await render(of(postings), { usage: of([december, november]) });
+    const page = await render(of(postings), { usage: spent([december, november]) });
 
     const spend = page.querySelector('.spend')!;
     expect(spend.textContent).toContain('Dezembro de 2026');
@@ -75,9 +86,9 @@ describe('JobList', () => {
     expect(older.textContent).toContain('Novembro de 2026');
   });
 
-  it('shows no spend when nothing was spent, or when it cannot be read', async () => {
+  it('shows no month when nothing was spent, and nothing when it cannot be read', async () => {
     let page = await render(of(postings));
-    expect(page.querySelector('.spend')).toBeNull();
+    expect(page.querySelector('.spend')?.textContent).not.toContain('Gasto com o Claude ·');
 
     TestBed.resetTestingModule();
     page = await render(of(postings), { usage: throwError(() => new Error('down')) });

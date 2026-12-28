@@ -6,7 +6,7 @@ import { ApiService } from '../../api/api.service';
 import { ExternalLink } from '../../shared/ui/external-link';
 import { PageHeader } from '../../shared/ui/page-header';
 import { ProblemBox } from '../../shared/ui/problem-box';
-import { describeMonth } from '../../shared/usage';
+import { describeBudget, describeMonth } from '../../shared/usage';
 import { searchPostings } from '../search';
 
 /** The history: every job posting sent, most recent first. */
@@ -27,8 +27,15 @@ export class JobList {
   private readonly usage = rxResource({ stream: () => this.api.getMonthlyUsage() });
   /** One line per month, most recent first; [] when nothing was spent or on error. */
   protected readonly spend = computed(() =>
-    this.usage.error() ? [] : (this.usage.value() ?? []).map(describeMonth),
+    this.usage.error() ? [] : (this.usage.value()?.months ?? []).map(describeMonth),
   );
+  /** This month against the person's limit; null while unknown. */
+  protected readonly budget = computed(() => {
+    const usage = this.usage.error() ? undefined : this.usage.value();
+    return usage
+      ? { text: describeBudget(usage), reached: usage.spentMicroUsd >= usage.limitMicroUsd }
+      : null;
+  });
 
   // A single text field: a plain signal is enough (no form needed).
   protected readonly query = signal('');

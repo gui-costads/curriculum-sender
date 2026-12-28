@@ -15,7 +15,6 @@ import {
   JobPostingDetail,
   JobPostingList,
   JobQuestions,
-  MonthlyUsage,
   MonthlyUsageList,
   PendingSignIn,
   Resume,
@@ -92,8 +91,8 @@ export class ApiService {
 
   /** The job terms the coverage leaves out (company, footer links...). */
   /** The Claude spend per month (estimates; the bill is in the Console). */
-  getMonthlyUsage(): Observable<MonthlyUsage[]> {
-    return this.http.get<MonthlyUsageList>('/api/usage/monthly').pipe(map((body) => body.months));
+  getMonthlyUsage(): Observable<MonthlyUsageList> {
+    return this.http.get<MonthlyUsageList>('/api/usage/monthly');
   }
 
   getIgnoredTerms(): Observable<string[]> {

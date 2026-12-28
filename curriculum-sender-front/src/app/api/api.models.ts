@@ -232,6 +232,9 @@ export interface ImportResult {
 /** GET /api/usage/monthly: the Claude spend per UTC month, most recent first. */
 export interface MonthlyUsageList {
   months: MonthlyUsage[];
+  /** This month, counting answers that could not be used too: may be more than the month's line. */
+  spentMicroUsd: number;
+  limitMicroUsd: number;
 }
 
 export interface MonthlyUsage {

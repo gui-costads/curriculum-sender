@@ -1,4 +1,4 @@
-import { LlmUsage, MonthlyUsage } from '../api/api.models';
+import { LlmUsage, MonthlyUsage, MonthlyUsageList } from '../api/api.models';
 
 /** The smallest amount shown with 4 decimals: $0.0001 = 100 millionths. */
 const SMALLEST = 100;
@@ -65,6 +65,11 @@ export function describeMonth(m: MonthlyUsage): string {
   }
   const unknown = m.unknownCost > 0 ? ` (${count.format(m.unknownCost)} sem custo conhecido)` : '';
   return `${title}: ${formatCost(m.costMicroUsd)} em ${list}${unknown}`;
+}
+
+/** "US$ 0,25 de US$ 1,00". */
+export function describeBudget(u: MonthlyUsageList): string {
+  return `${formatCost(u.spentMicroUsd)} de ${cents.format(u.limitMicroUsd / 1_000_000)}`;
 }
 
 /** What a chat conversation cost so far: "Esta conversa: US$ 0,0012 em 2 respostas". */

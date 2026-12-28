@@ -58,9 +58,17 @@
 }
 
 @let months = spend();
-@if (months.length > 0) {
+@if (budget(); as limit) {
   <section class="spend" aria-label="Gasto com o Claude">
-    <p class="meta">Gasto com o Claude · {{ months[0] }}</p>
+    <p class="budget meta" [class.reached]="limit.reached">
+      Seu limite do mês · {{ limit.text }}
+      @if (limit.reached) {
+        · atingido, volta no dia 1º
+      }
+    </p>
+    @if (months.length > 0) {
+      <p class="meta">Gasto com o Claude · {{ months[0] }}</p>
+    }
     @if (months.length > 1) {
       <details>
         <summary class="meta">Meses anteriores</summary>
@@ -70,8 +78,8 @@
       </details>
     }
     <p class="hint">
-      Estimativa pelo preço do dia de cada geração e importação. A fatura e o limite de gasto estão
-      no Console da Anthropic.
+      Estimativa pelo preço do dia; a fatura está no Console da Anthropic. O limite conta também as
+      respostas que não puderam ser usadas, e o mês vira à meia-noite do horário UTC.
     </p>
   </section>
 }

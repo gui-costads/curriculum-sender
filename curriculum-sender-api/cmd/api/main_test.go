@@ -42,3 +42,18 @@ func TestNewServer_Timeouts(t *testing.T) {
 		t.Errorf("WriteTimeout = %v, want none: POST /api/jobs waits for Claude", srv.WriteTimeout)
 	}
 }
+
+// A wrong value must stop the start: silently ignored, every visitor would
+// count as one.
+func TestConfig_TrustedProxy(t *testing.T) {
+	t.Setenv("HTTP_ALLOWED_HOSTS", "CV.example.com")
+	t.Setenv("TRUSTED_PROXY", "127.0.0.1, ::1")
+	cfg, err := httpConfig()
+	if err != nil || len(cfg.TrustedProxies) != 2 || cfg.AllowedHosts[len(cfg.AllowedHosts)-1] != "cv.example.com" {
+		t.Errorf("config = %+v, %v", cfg, err)
+	}
+	t.Setenv("TRUSTED_PROXY", "caddy")
+	if _, err := httpConfig(); err == nil {
+		t.Error("an invalid TRUSTED_PROXY was accepted")
+	}
+}

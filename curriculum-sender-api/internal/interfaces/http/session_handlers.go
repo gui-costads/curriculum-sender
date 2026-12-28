@@ -146,8 +146,8 @@ func cookieValue(r *http.Request, name string) string {
 	return c.Value
 }
 
-// clientAddress is where the request comes from. It ignores X-Forwarded-For,
-// which any client can write. An IPv6 connection usually owns a whole /64,
+// clientAddress is where the request comes from (behindProxy has already
+// looked past our own proxy). An IPv6 connection usually owns a whole /64,
 // so that is what counts as one address.
 func clientAddress(r *http.Request) string {
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)

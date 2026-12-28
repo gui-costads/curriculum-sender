@@ -4,6 +4,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 
@@ -23,6 +24,9 @@ type Config struct {
 	// AllowedHosts are the host names (without port) accepted in the Host
 	// header; anything else is refused (DNS rebinding protection).
 	AllowedHosts []string
+	// TrustedProxies are the proxies in front of the API, the only ones whose
+	// X-Forwarded-For is read. Empty: the connection's address is used.
+	TrustedProxies []netip.Prefix
 	// Front, if set, serves the built Angular app on every path the API
 	// does not own (web.New). It sets its own Content-Security-Policy.
 	Front http.Handler
@@ -58,7 +62,7 @@ func secure(h http.Handler, cfg Config) http.Handler {
 	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusForbidden, "cross-origin request refused", nil)
 	}))
-	return securityHeaders(checkHost(csrf.Handler(h), cfg.AllowedHosts))
+	return securityHeaders(checkHost(csrf.Handler(behindProxy(h, cfg.TrustedProxies)), cfg.AllowedHosts))
 }
 
 // securityHeaders sets headers that tell the browser to be strict with our

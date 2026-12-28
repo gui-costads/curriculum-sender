@@ -44,9 +44,10 @@ func main() {
 func run() error {
 	addr := listenAddr()
 	host, _, _ := net.SplitHostPort(addr)
-	// Names accepted in the Host header (DNS rebinding protection); add the
-	// server name here if you expose the API on purpose.
-	allowedHosts := append(slices.Clone(api.DefaultAllowedHosts), splitList(os.Getenv("HTTP_ALLOWED_HOSTS"))...)
+	cfg, err := httpConfig()
+	if err != nil {
+		return err
+	}
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
 		return errors.New("DATABASE_URL is not set (see .env.example)")
@@ -91,11 +92,7 @@ func run() error {
 	// A missing key would otherwise show up only on the first job sent.
 	go checkClaude(ctx, claude, model)
 
-	srv := newServer(addr, newHandler(db, claude, box, api.Config{
-		AllowedHosts: allowedHosts,
-		// The front built into the binary (npm run build:api), same origin.
-		Front: web.New(web.Built()),
-	}))
+	srv := newServer(addr, newHandler(db, claude, box, cfg))
 
 	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
 		slog.Warn("the API is reachable from other machines: put a proxy with HTTPS in front of it, or passwords travel readable and browsers refuse the session cookie", "host", host)
@@ -124,6 +121,23 @@ func run() error {
 		return err
 	}
 	return nil
+}
+
+// httpConfig reads what publishing changes: the names the API answers to and
+// the proxies in front of it.
+func httpConfig() (api.Config, error) {
+	proxies, err := api.ParseProxies(splitList(os.Getenv("TRUSTED_PROXY")))
+	if err != nil {
+		return api.Config{}, fmt.Errorf("TRUSTED_PROXY: %w", err)
+	}
+	return api.Config{
+		// Names accepted in the Host header (DNS rebinding protection); add the
+		// server name here if you expose the API on purpose.
+		AllowedHosts:   append(slices.Clone(api.DefaultAllowedHosts), splitList(os.Getenv("HTTP_ALLOWED_HOSTS"))...),
+		TrustedProxies: proxies,
+		// The front built into the binary (npm run build:api), same origin.
+		Front: web.New(web.Built()),
+	}, nil
 }
 
 // newHandler wires concrete adapter -> use case -> HTTP. It is separate from

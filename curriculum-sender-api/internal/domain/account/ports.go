@@ -33,6 +33,7 @@ type Repository interface {
 	Create(ctx context.Context, a Account, spent TokenHash) error
 	// FindByEmail returns ErrNotFound when there is none.
 	FindByEmail(ctx context.Context, e Email) (Account, error)
+	FindByOwner(ctx context.Context, id owner.ID) (Account, error)
 	// SetDisabled stores whether the Account is disabled; disabling also
 	// ends its Sessions, Challenges and RecoveryLink.
 	SetDisabled(ctx context.Context, a Account) error

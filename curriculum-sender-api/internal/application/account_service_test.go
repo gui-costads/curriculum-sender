@@ -53,6 +53,15 @@ func (f *fakeAccounts) FindByEmail(_ context.Context, e account.Email) (account.
 	return a, nil
 }
 
+func (f *fakeAccounts) FindByOwner(_ context.Context, id owner.ID) (account.Account, error) {
+	for _, a := range f.accounts {
+		if a.OwnerID() == id {
+			return a, nil
+		}
+	}
+	return account.Account{}, account.ErrNotFound
+}
+
 func (f *fakeAccounts) SetDisabled(_ context.Context, a account.Account) error {
 	f.accounts[a.Email().String()] = a
 	return nil

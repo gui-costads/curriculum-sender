@@ -26,6 +26,7 @@ type Services struct {
 	Sessions    SessionManager
 	Invitations InvitationAccepter
 	Recoveries  Recoverer
+	Profiles    ProfileManager
 }
 
 // NewRouter builds the API's routes. Since Go 1.22, http.ServeMux understands
@@ -65,6 +66,14 @@ func NewRouter(s Services, cfg Config) http.Handler {
 	vh := recoveryHandlers{recoveries: s.Recoveries}
 	mux.HandleFunc("POST "+recoveryPath, vh.post)
 	mux.HandleFunc("POST "+recoveryAcceptPath, vh.accept)
+	ah := accountHandlers{profiles: s.Profiles}
+	mux.HandleFunc("GET "+accountPath, ah.get)
+	mux.HandleFunc("POST "+accountPath+"/password", ah.postPassword)
+	mux.HandleFunc("POST "+accountPath+"/second-factor", ah.postSecondFactor)
+	mux.HandleFunc("POST "+accountPath+"/second-factor/activation", ah.postActivation)
+	mux.HandleFunc("POST "+accountPath+"/recovery-codes", ah.postRecoveryCodes)
+	mux.HandleFunc("DELETE "+accountPath+"/sessions", ah.deleteSessions)
+	mux.HandleFunc("POST "+accountPath+"/deletion", ah.postDeletion)
 	if cfg.Front != nil {
 		// The least specific pattern: it gets only what no route above matches.
 		mux.Handle("GET /", cfg.Front)

@@ -110,10 +110,19 @@ func (r *AccountRepository) Create(ctx context.Context, a account.Account, spent
 }
 
 func (r *AccountRepository) FindByEmail(ctx context.Context, e account.Email) (account.Account, error) {
+	return r.find(ctx, "email", e.String())
+}
+
+func (r *AccountRepository) FindByOwner(ctx context.Context, id owner.ID) (account.Account, error) {
+	return r.find(ctx, "owner_id", string(id))
+}
+
+// find looks by one of the two columns above, never by text from outside.
+func (r *AccountRepository) find(ctx context.Context, column, value string) (account.Account, error) {
 	var ownerID, email, hash string
 	var createdAt time.Time
 	var disabledAt *time.Time // NULL while active
-	err := r.db.QueryRow(ctx, `SELECT owner_id::text, email, password_hash, created_at, disabled_at FROM accounts WHERE email = $1`, e.String()).
+	err := r.db.QueryRow(ctx, `SELECT owner_id::text, email, password_hash, created_at, disabled_at FROM accounts WHERE `+column+` = $1`, value).
 		Scan(&ownerID, &email, &hash, &createdAt, &disabledAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return account.Account{}, account.ErrNotFound

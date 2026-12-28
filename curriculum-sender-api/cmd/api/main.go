@@ -148,12 +148,14 @@ func newHandler(db *pgxpool.Pool, client *llm.Claude, box *secretbox.Box, cfg ap
 	questions := application.NewQuestionService(resumeRepo, jobFetcher, claude, usageRepo, time.Now)
 	accountRepo := postgres.NewAccountRepository(db)
 	accounts := application.NewAccountService(accountRepo, password.Argon2id{}, time.Now)
-	sessions := application.NewSessionService(accountRepo, postgres.NewSessionRepository(db, box), password.Argon2id{}, qrcode.Draw, time.Now)
+	sessionRepo := postgres.NewSessionRepository(db, box)
+	profiles := application.NewProfileService(accountRepo, sessionRepo, sessionRepo, password.Argon2id{}, qrcode.Draw, time.Now)
+	sessions := application.NewSessionService(accountRepo, sessionRepo, password.Argon2id{}, qrcode.Draw, time.Now)
 	// docx.Text is a plain function: it is the dependency itself.
 	importer := application.NewImportService(claude, docx.Text, usageRepo, time.Now)
 
 	return api.NewRouter(
-		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude, Ignored: jobs, Usage: application.NewUsageService(usageRepo, usageRepo, time.Now), Letters: letters, Chat: chat, Questions: questions, Sessions: sessions, Invitations: accounts, Recoveries: accounts},
+		api.Services{Resumes: resumes, Importer: importer, Tailor: tailoringSvc, Jobs: jobs, LLM: claude, Ignored: jobs, Usage: application.NewUsageService(usageRepo, usageRepo, time.Now), Letters: letters, Chat: chat, Questions: questions, Sessions: sessions, Invitations: accounts, Recoveries: accounts, Profiles: profiles},
 		cfg,
 	)
 }

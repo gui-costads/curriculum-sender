@@ -57,6 +57,10 @@ type qrResponse struct {
 	Path string `json:"path"`
 }
 
+func newSetupResponse(s application.SecondFactorSetup) setupResponse {
+	return setupResponse{Key: s.Key, QR: qrResponse{Size: s.QR.Size, Path: s.QR.Path}}
+}
+
 type signedInResponse struct {
 	Email         string   `json:"email"`
 	RecoveryCodes []string `json:"recoveryCodes,omitempty"`
@@ -78,7 +82,8 @@ func (h sessionHandlers) post(w http.ResponseWriter, r *http.Request) {
 	setSecretCookie(w, signInCookie, in.Challenge, int(account.ChallengeLife.Seconds()))
 	res := signInResponse{Email: in.Email}
 	if in.Setup != nil {
-		res.Setup = &setupResponse{Key: in.Setup.Key, QR: qrResponse{Size: in.Setup.QR.Size, Path: in.Setup.QR.Path}}
+		setup := newSetupResponse(*in.Setup)
+		res.Setup = &setup
 	}
 	writeJSON(w, http.StatusOK, res)
 }

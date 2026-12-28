@@ -78,6 +78,16 @@ func (f SecondFactor) Use(code string, now time.Time) (SecondFactor, error) {
 	return SecondFactor{}, ErrCodeInvalid
 }
 
+// Answer checks a code of the app or a recovery code. Whether a recovery
+// code exists is known only when it is spent, by the repository.
+func (f SecondFactor) Answer(code string, now time.Time) (SecondStep, error) {
+	if hash, ok := parseRecoveryCode(code); ok {
+		return SecondStep{Factor: f, SpentCode: &hash}, nil
+	}
+	used, err := f.Use(code, now)
+	return SecondStep{Factor: used}, err
+}
+
 // codeAt is RFC 4226: 31 bits of an HMAC, as 6 digits. SHA-1 is what every
 // app supports; its known weakness (collisions) does not affect HMAC.
 func (f SecondFactor) codeAt(step int64) string {
@@ -88,9 +98,9 @@ func (f SecondFactor) codeAt(step int64) string {
 	return fmt.Sprintf("%06d", binary.BigEndian.Uint32(sum[at:at+4])&0x7fffffff%1_000_000)
 }
 
-// newRecoveryCodes returns the codes to show, only this once, and the hashes
+// NewRecoveryCodes returns the codes to show, only this once, and the hashes
 // to keep. Each one replaces the app a single time.
-func newRecoveryCodes() (codes []string, hashes []TokenHash) {
+func NewRecoveryCodes() (codes []string, hashes []TokenHash) {
 	for range recoveryCodes {
 		var b [recoveryBytes]byte
 		_, _ = rand.Read(b[:])

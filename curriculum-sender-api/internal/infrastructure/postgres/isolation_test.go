@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/account"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/job"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/owner"
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/resume"
@@ -163,7 +164,10 @@ func TestIsolation_WithoutOwnerEveryRepositoryRefuses(t *testing.T) {
 		"usage questions": func() error { return usages.SaveQuestions(ctx, u, savedAt) },
 		"usage budget":    func() error { _, err := usages.Budget(ctx, savedAt); return err },
 		"usage record":    func() error { return usages.Record(ctx, 1, savedAt) },
-		"usage monthly":   func() error { _, err := usages.MonthlyTotals(ctx); return err },
+		"account delete": func() error {
+			return NewSessionRepository(db, testBox).Delete(ctx, account.SecondStep{}, account.Email{})
+		},
+		"usage monthly": func() error { _, err := usages.MonthlyTotals(ctx); return err },
 	}
 	for name, call := range calls {
 		if err := call(); !errors.Is(err, owner.ErrMissing) {
@@ -174,7 +178,7 @@ func TestIsolation_WithoutOwnerEveryRepositoryRefuses(t *testing.T) {
 
 // openTables have no row-level security on purpose: they are read before
 // anyone is identified. They hold no resume, job or anything made from them.
-const openTables = `('owners', 'accounts', 'invitations', 'sessions', 'security_events', 'second_factors', 'recovery_codes', 'sign_in_challenges', 'recovery_links', 'schema_migrations')`
+const openTables = `('owners', 'accounts', 'invitations', 'sessions', 'security_events', 'second_factors', 'recovery_codes', 'sign_in_challenges', 'recovery_links', 'second_factor_offers', 'schema_migrations')`
 
 // ownerTables lists the tables with an owner_id, straight from the catalog:
 // a table added later is covered by the tests below without editing them.

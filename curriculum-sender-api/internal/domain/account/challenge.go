@@ -62,21 +62,19 @@ func (c Challenge) Check(now time.Time) error {
 }
 
 // Answer checks what the person typed. On setup it also returns the recovery
-// codes, which exist only in this return value. For a recovery code, whether
-// it exists is known only when it is spent (SessionRepository.SignIn).
+// codes, which exist only in this return value.
 func (c Challenge) Answer(code string, now time.Time) (SecondStep, []string, error) {
 	if err := c.Check(now); err != nil {
 		return SecondStep{}, nil, err
 	}
 	if !c.setup {
-		if hash, ok := parseRecoveryCode(code); ok {
-			return SecondStep{Factor: c.factor, SpentCode: &hash}, nil, nil
-		}
+		step, err := c.factor.Answer(code, now)
+		return step, nil, err
 	}
 	f, err := c.factor.Use(code, now)
-	if err != nil || !c.setup {
-		return SecondStep{Factor: f}, nil, err
+	if err != nil {
+		return SecondStep{}, nil, err
 	}
-	codes, hashes := newRecoveryCodes()
+	codes, hashes := NewRecoveryCodes()
 	return SecondStep{Factor: f, NewCodes: hashes}, codes, nil
 }

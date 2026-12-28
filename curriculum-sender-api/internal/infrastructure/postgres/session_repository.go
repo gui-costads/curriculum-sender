@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/account"
@@ -37,7 +38,7 @@ func (r *SessionRepository) BeginAttempt(ctx context.Context, a account.Attempt,
 		person, err := failures(ctx, tx, `SELECT count(*), max(at) FROM security_events
 			WHERE address = $1 AND kind = 'sign_in_failed' AND at > $2 AND subject = $3
 			  AND id > coalesce((SELECT max(id) FROM security_events
-			                      WHERE address = $1 AND kind IN ('password_accepted', 'signed_in') AND subject = $3), 0)`,
+			                      WHERE address = $1 AND kind IN ('password_accepted', 'password_confirmed', 'signed_in') AND subject = $3), 0)`,
 			a.Address, at.Add(-account.PersonWindow), a.Subject[:])
 		if err != nil {
 			return err
@@ -113,8 +114,7 @@ func (r *SessionRepository) AcceptPassword(ctx context.Context, attemptID int64,
 		if _, err := tx.Exec(ctx, `DELETE FROM sign_in_challenges WHERE created_at <= $1`, at.Add(-account.ChallengeLife)); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE security_events SET kind = 'password_accepted' WHERE id = $1`, attemptID)
-		return err
+		return setKind(ctx, tx, attemptID, "password_accepted")
 	})
 }
 
@@ -166,7 +166,7 @@ func (r *SessionRepository) BeginCode(ctx context.Context, id owner.ID, address 
 		}
 		f, err := failures(ctx, tx, `SELECT count(*), max(at) FROM security_events
 			WHERE owner_id = $1 AND kind = 'code_failed' AND at > $2
-			  AND id > coalesce((SELECT max(id) FROM security_events WHERE owner_id = $1 AND kind = 'signed_in'), 0)`,
+			  AND id > coalesce((SELECT max(id) FROM security_events WHERE owner_id = $1 AND kind IN ('signed_in', 'code_accepted')), 0)`,
 			string(id), at.Add(-account.PersonWindow))
 		if err != nil {
 			return err
@@ -197,15 +197,15 @@ func (r *SessionRepository) SignIn(ctx context.Context, attemptID int64, c accou
 		if err := r.applyStep(ctx, tx, id, step, at); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO sessions (token_hash, owner_id, created_at, last_used_at) VALUES ($1, $2, $3, $3)`, hash[:], id, at); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO sessions (token_hash, owner_id, created_at, last_used_at, address)
+			VALUES ($1, $2, $3, $3, coalesce((SELECT address FROM security_events WHERE id = $4), ''))`, hash[:], id, at, attemptID); err != nil {
 			return err
 		}
 		// Every session this old is over, whoever it belongs to.
 		if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE token_hash = $1 OR created_at <= $2`, previous[:], at.Add(-account.SessionLife)); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE security_events SET kind = 'signed_in' WHERE id = $1`, attemptID)
-		return err
+		return setKind(ctx, tx, attemptID, "signed_in")
 	})
 }
 
@@ -225,12 +225,24 @@ func (r *SessionRepository) applyStep(ctx context.Context, tx pgx.Tx, id string,
 	if err != nil {
 		return err
 	}
-	for _, code := range step.NewCodes {
+	return insertCodes(ctx, tx, id, step.NewCodes)
+}
+
+func insertCodes(ctx context.Context, tx pgx.Tx, id string, codes []account.TokenHash) error {
+	for _, code := range codes {
 		if _, err := tx.Exec(ctx, `INSERT INTO recovery_codes (owner_id, code_hash) VALUES ($1, $2)`, id, code[:]); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// setKind says how an attempt, recorded as a mistake, ended.
+func setKind(ctx context.Context, db interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}, attemptID int64, kind string) error {
+	_, err := db.Exec(ctx, `UPDATE security_events SET kind = $2 WHERE id = $1`, attemptID, kind)
+	return err
 }
 
 // changeOne runs sql and returns none if it changed no row.

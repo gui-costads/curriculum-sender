@@ -18,6 +18,7 @@ import (
 
 type fakeSessions struct {
 	refuse, refuseCode error
+	before, beforeCode account.Failures // what the rules see
 	attempts           []account.Attempt
 	codeAttempts       int
 	challenges         map[account.TokenHash]account.Challenge
@@ -28,9 +29,12 @@ type fakeSessions struct {
 	email              account.Email
 }
 
-func (f *fakeSessions) BeginAttempt(_ context.Context, a account.Attempt, _ account.AttemptRule) (int64, error) {
+func (f *fakeSessions) BeginAttempt(_ context.Context, a account.Attempt, rule account.AttemptRule) (int64, error) {
 	if f.refuse != nil {
 		return 0, f.refuse
+	}
+	if err := rule(f.before, f.before, f.before); err != nil {
+		return 0, err
 	}
 	f.attempts = append(f.attempts, a)
 	return int64(len(f.attempts)), nil
@@ -56,9 +60,12 @@ func (f *fakeSessions) FindChallenge(_ context.Context, h account.TokenHash) (ac
 	return c, f.email, nil
 }
 
-func (f *fakeSessions) BeginCode(_ context.Context, _ owner.ID, _ string, _ time.Time, _ func(account.Failures) error) (int64, error) {
+func (f *fakeSessions) BeginCode(_ context.Context, _ owner.ID, _ string, _ time.Time, rule func(account.Failures) error) (int64, error) {
 	if f.refuseCode != nil {
 		return 0, f.refuseCode
+	}
+	if err := rule(f.beforeCode); err != nil {
+		return 0, err
 	}
 	f.codeAttempts++
 	return 100, nil

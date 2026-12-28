@@ -175,7 +175,11 @@ o `ng serve`, defina antes `PUBLIC_URL=http://localhost:4200` no `.env`.
   `invite --existing-data voce@exemplo.com`: a conta recebe o currículo e as vagas que
   já estavam no banco.
 - **Outra pessoa:** o mesmo comando com o e-mail dela. Ela não vê os seus dados, mas
-  usa a sua chave da Anthropic.
+  usa a sua chave da Anthropic, até o limite dela.
+- **Limite de gasto:** cada pessoa pode gastar até US$ 1 por mês com o Claude, contando
+  as respostas que não deram certo. `limit EMAIL 5` muda para US$ 5; `limit EMAIL 0`
+  bloqueia. É uma estimativa, e a última chamada do mês pode passar um pouco: mantenha
+  também um limite no Console da Anthropic.
 - **Bloquear alguém:** `disable EMAIL` encerra as sessões e mantém os dados; `enable
   EMAIL` desfaz.
 - **Esqueceu a senha?** `recover EMAIL` cria um link de uso único, válido por 1 hora.

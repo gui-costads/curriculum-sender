@@ -73,6 +73,10 @@ _Avoid_: Instruções, contexto extra, fato informado
 Um acréscimo ao **Resume** (skill ou highlight) que o Claude propõe no chat a partir do que o **Owner** contou. Só vira fato quando o Owner confirma, numa nova **ResumeVersion**.
 _Avoid_: Fato, alteração automática
 
+**Budget**:
+Quanto um **Owner** já gastou com o Claude no mês e o limite que pode gastar; atingido o limite, nada novo é pedido ao Claude até o mês virar.
+_Avoid_: Cota, crédito, saldo
+
 **CoverLetter**:
 Uma carta de apresentação para uma **JobPosting**, escrita sob demanda a partir de um **TailoredResume** e só com fatos da **ResumeVersion** que ele usou; cada parágrafo cita os highlights em que se apoia. Um **TailoredResume** pode ter várias, e a mais recente é a atual.
 _Avoid_: Carta gerada, motivation letter, e-mail de candidatura

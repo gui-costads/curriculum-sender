@@ -62,4 +62,5 @@ para ficar exposta sem HTTPS. São falhas, por exemplo:
 - O sentido de uma frase reescrita pelo Claude: a verificação automática cobre
   fatos, números, termos e links; o sentido fica com a revisão do Owner.
 - Custo alto por escolha de modelo ou limite de gasto não configurado no Console
-  da Anthropic.
+  da Anthropic, e a última chamada do mês passar do limite da pessoa. Conseguir
+  chamar o Claude depois de atingir o limite, ou gastar o de outra pessoa, conta.

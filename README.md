@@ -96,6 +96,7 @@ Edite o `.env` (ele é ignorado pelo git — nunca o commite):
 | `HTTP_PORT` | porta da API (padrão `8080`; o front espera `8080`, veja `curriculum-sender-front/proxy.conf.json`) |
 | `HTTP_HOST` | vazio = só esta máquina (`127.0.0.1`). Leia "Segurança" antes de mudar |
 | `HTTP_ALLOWED_HOSTS` | nomes extras aceitos quando você expõe a API de propósito |
+| `TRUSTED_PROXY` | vazio nesta máquina. Atrás de um proxy, o endereço dele (veja [Publicar na internet](docs/publicar.md)) |
 | `ANTHROPIC_API_KEY` | sua chave — ou deixe vazio e use `ant auth login` (abaixo) |
 | `ANTHROPIC_MODEL` | opcional: `claude-opus-5-5` (padrão), `claude-sonnet-5-5`, `claude-haiku-5-5` |
 
@@ -241,8 +242,8 @@ quando não precisar mais deles. Restaurar um deles traz a conta de volta.
 
 Cada pessoa entra com e-mail, senha e segundo fator e só alcança os próprios dados; a separação é
 conferida no Go e de novo no PostgreSQL. Quem tem acesso ao servidor ou ao banco
-ainda lê tudo. A revisão de segurança final e o guia com proxy HTTPS ainda não existem,
-então **não publique na internet** por enquanto. Por padrão:
+ainda lê tudo. Para usar pela internet, siga o guia [Publicar na internet](docs/publicar.md):
+nunca abra a porta da API diretamente. Por padrão:
 
 - a API só escuta em `127.0.0.1` (esta máquina). Expor na rede (`HTTP_HOST=0.0.0.0`)
   é escolha sua, gera um aviso no log e exige HTTPS na frente (sem ele, as senhas
@@ -287,6 +288,7 @@ que o Go compila. Rode os testes Go pelo WSL:
 curriculum-sender-api/     API REST em Go (DDD + arquitetura hexagonal)
 curriculum-sender-front/   front em Angular 22
 docs/adr/                  decisões de arquitetura
+docs/publicar.md           como publicar num servidor, com HTTPS
 GLOSSARY.md                termos do domínio (Resume, ResumeVersion, TailoredResume, Fabrication...)
 CLAUDE.md                  regras, arquitetura, API, decisões e estado do projeto
 ```

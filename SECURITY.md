@@ -45,6 +45,8 @@ para ficar exposta sem HTTPS. São falhas, por exemplo:
   ou de a conta ser desativada;
 - trocar a senha ou o segundo fator, ou excluir uma conta, só com uma sessão aberta; ou sobrar
   no banco algum dado de quem excluiu a conta (backups antigos à parte);
+- fazer a API acreditar num endereço inventado (`X-Forwarded-For`) sem vir de um proxy em
+  `TRUSTED_PROXY`, ou impedir os outros de entrar com poucos pedidos;
 - alcançar a API de outra máquina com a configuração padrão (`HTTP_HOST` vazio);
 - outra página aberta no navegador conseguir ler ou alterar dados (CSRF, *DNS
   rebinding*);
@@ -59,7 +61,7 @@ para ficar exposta sem HTTPS. São falhas, por exemplo:
 ## O que não conta
 
 - Expor a API de propósito (`HTTP_HOST=0.0.0.0`) sem HTTPS na frente —
-  o log avisa e o README explica.
+  o log avisa e o [guia de publicação](docs/publicar.md) explica.
 - Alguém que já controla a máquina do Owner (lê o `.env`, o banco).
 - O sentido de uma frase reescrita pelo Claude: a verificação automática cobre
   fatos, números, termos e links; o sentido fica com a revisão do Owner.

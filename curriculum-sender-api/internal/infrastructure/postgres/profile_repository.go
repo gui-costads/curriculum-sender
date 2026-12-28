@@ -16,7 +16,13 @@ import (
 // people make to their own account touch the same tables.
 var _ account.ProfileRepository = (*SessionRepository)(nil)
 
-const shownEvents = 20
+// How many entries of the security log are shown. Wrong passwords have their
+// own share: a stranger can make as many as they like, and would push out the
+// ones that matter.
+const (
+	shownEvents   = 20
+	shownMistakes = 5
+)
 
 func (r *SessionRepository) FindProfile(ctx context.Context, id owner.ID) (account.Profile, error) {
 	var p account.Profile
@@ -52,11 +58,15 @@ func (r *SessionRepository) FindProfile(ctx context.Context, id owner.ID) (accou
 	// A right password without the code after it is the sign that someone else
 	// knows it, so it is shown unless a sign-in from the same address
 	// finished it. The other two kinds are only steps of the changes listed.
-	rows, err = r.db.Query(ctx, `SELECT at, kind, address FROM security_events e
-		WHERE owner_id = $1 AND kind NOT IN ('password_confirmed', 'code_accepted')
+	rows, err = r.db.Query(ctx, `SELECT at, kind, address FROM (
+		(SELECT id, at, kind, address FROM security_events e
+		WHERE owner_id = $1 AND kind NOT IN ('password_confirmed', 'code_accepted', 'sign_in_failed')
 		  AND NOT (kind = 'password_accepted' AND EXISTS (SELECT 1 FROM security_events s
 		      WHERE s.owner_id = $1 AND s.kind = 'signed_in' AND s.address = e.address AND s.id > e.id AND s.at < e.at + $3::interval))
-		ORDER BY id DESC LIMIT $2`, string(id), shownEvents, account.ChallengeLife)
+		ORDER BY id DESC LIMIT $2)
+		UNION ALL
+		(SELECT id, at, kind, address FROM security_events WHERE owner_id = $1 AND kind = 'sign_in_failed' ORDER BY id DESC LIMIT $4)
+		) shown ORDER BY id DESC`, string(id), shownEvents, account.ChallengeLife, shownMistakes)
 	if err != nil {
 		return p, err
 	}
@@ -134,7 +144,7 @@ func (r *SessionRepository) FindOffer(ctx context.Context, id owner.ID, session 
 	return account.RestoreChallenge(session, id, account.RestoreSecondFactor(secret, 0), true, createdAt), nil
 }
 
-func (r *SessionRepository) ReplaceSecondFactor(ctx context.Context, step account.SecondStep, by account.Change) error {
+func (r *SessionRepository) ReplaceSecondFactor(ctx context.Context, attemptID int64, step account.SecondStep, by account.Change) error {
 	id := string(by.OwnerID)
 	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		if err := lockAccount(ctx, tx, id); err != nil {
@@ -150,6 +160,9 @@ func (r *SessionRepository) ReplaceSecondFactor(ctx context.Context, step accoun
 			return err
 		}
 		if err := endOthers(ctx, tx, by); err != nil {
+			return err
+		}
+		if err := setKind(ctx, tx, attemptID, "code_accepted"); err != nil {
 			return err
 		}
 		return logChange(ctx, tx, "second_factor_changed", by)

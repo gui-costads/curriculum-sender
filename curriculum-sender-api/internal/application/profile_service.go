@@ -18,6 +18,7 @@ type ProfileService struct {
 	hasher   account.Hasher
 	draw     DrawQR
 	now      func() time.Time
+	checking turns
 }
 
 func NewProfileService(accounts account.Repository, attempts account.SessionRepository, profiles account.ProfileRepository, hasher account.Hasher, draw DrawQR, now func() time.Time) *ProfileService {
@@ -101,12 +102,16 @@ type confirmed struct {
 }
 
 func (s *ProfileService) confirm(ctx context.Context, by account.Change, c Confirmation) (confirmed, error) {
+	done, err := s.checking.take(by.OwnerID)
+	if err != nil {
+		return confirmed{}, err
+	}
+	defer done()
 	a, err := s.checkPassword(ctx, by, c.Password)
 	if err != nil {
 		return confirmed{}, err
 	}
-	attempt, err := s.attempts.BeginCode(ctx, by.OwnerID, by.Address, by.At,
-		func(f account.Failures) error { return account.CheckCodeAttempt(f, by.At) })
+	attempt, err := s.beginCode(ctx, by)
 	if err != nil {
 		return confirmed{}, err
 	}
@@ -118,12 +123,22 @@ func (s *ProfileService) confirm(ctx context.Context, by account.Change, c Confi
 	return confirmed{a, attempt, step}, err
 }
 
+func (s *ProfileService) beginCode(ctx context.Context, by account.Change) (int64, error) {
+	return s.attempts.BeginCode(ctx, by.OwnerID, by.Address, by.At,
+		func(f account.Failures) error { return account.CheckCodeAttempt(f, by.At) })
+}
+
 // ChangePassword keeps this Session and ends the others.
 func (s *ProfileService) ChangePassword(ctx context.Context, me Me, password, newPassword string) error {
 	by, err := s.change(ctx, me)
 	if err != nil {
 		return err
 	}
+	done, err := s.checking.take(by.OwnerID)
+	if err != nil {
+		return err
+	}
+	defer done()
 	a, err := s.accounts.FindByOwner(ctx, by.OwnerID)
 	if err != nil {
 		return fmt.Errorf("finding the account: %w", err)
@@ -165,8 +180,8 @@ func (s *ProfileService) OfferSecondFactor(ctx context.Context, me Me, c Confirm
 }
 
 // ActivateSecondFactor takes the first code of the new app and returns new
-// recovery codes. Wrong codes are not counted: whoever is here has just been
-// shown the key.
+// recovery codes. Wrong codes count like any other: someone with a stolen
+// session could be guessing while the person changes the app.
 func (s *ProfileService) ActivateSecondFactor(ctx context.Context, me Me, code string) ([]string, error) {
 	by, err := s.change(ctx, me)
 	if err != nil {
@@ -176,11 +191,15 @@ func (s *ProfileService) ActivateSecondFactor(ctx context.Context, me Me, code s
 	if err != nil {
 		return nil, err
 	}
+	attempt, err := s.beginCode(ctx, by)
+	if err != nil {
+		return nil, err
+	}
 	step, codes, err := offer.Answer(code, by.At)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.profiles.ReplaceSecondFactor(ctx, step, by); err != nil {
+	if err := s.profiles.ReplaceSecondFactor(ctx, attempt, step, by); err != nil {
 		return nil, err
 	}
 	return codes, nil

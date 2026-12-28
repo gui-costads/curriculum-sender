@@ -47,7 +47,7 @@ func (f *fakeProfiles) FindOffer(_ context.Context, id owner.ID, session account
 	}
 	return f.offer, nil
 }
-func (f *fakeProfiles) ReplaceSecondFactor(_ context.Context, step account.SecondStep, by account.Change) error {
+func (f *fakeProfiles) ReplaceSecondFactor(_ context.Context, _ int64, step account.SecondStep, by account.Change) error {
 	f.step, f.kept = step, by.Session
 	return f.did("replaced")
 }
@@ -174,6 +174,13 @@ func TestProfile_ChangeSecondFactor(t *testing.T) {
 	if _, err := f.svc.ActivateSecondFactor(f.ctx, f.me, "000000"); !errors.Is(err, account.ErrCodeInvalid) {
 		t.Errorf("wrong code: %v", err)
 	}
+	// Someone with a stolen session has not seen the key: guesses count.
+	var wait *account.TooManyAttemptsError
+	f.sessions.beforeCode = account.Failures{Count: 30, Last: f.now}
+	if _, err := f.svc.ActivateSecondFactor(f.ctx, f.me, appCode(t, setup.Key, f.now)); !errors.As(err, &wait) {
+		t.Errorf("too many codes: %v", err)
+	}
+	f.sessions.beforeCode = account.Failures{}
 	codes, err := f.svc.ActivateSecondFactor(f.ctx, f.me, appCode(t, setup.Key, f.now))
 	if err != nil || len(codes) != 10 || len(f.repo.step.NewCodes) != 10 || f.repo.step.Factor.Key() != setup.Key || f.repo.kept != account.HashToken("TOKEN") {
 		t.Errorf("codes %v, %v", codes, err)
@@ -226,5 +233,30 @@ func TestProfile_WithoutOwnerRefuses(t *testing.T) {
 	}
 	if len(f.repo.calls) != 0 {
 		t.Errorf("calls = %v", f.repo.calls)
+	}
+}
+
+// See TestSessionService_OnePasswordAtATime.
+func TestProfile_OnePasswordAtATime(t *testing.T) {
+	f := newProfileFixture(t)
+	c := f.right(t)
+	var change, erase error
+	again := func() {
+		change = f.svc.ChangePassword(f.ctx, f.me, goodPassword, "girafa telhado violino")
+		erase = f.svc.Delete(f.ctx, f.me, c)
+	}
+	f.hasher.during = again
+	if err := f.svc.ChangePassword(f.ctx, f.me, goodPassword, "girafa telhado violino"); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(change, account.ErrBusy) || !errors.Is(erase, account.ErrBusy) {
+		t.Errorf("during a change: %v, %v", change, erase)
+	}
+	f.hasher.during = again
+	if _, err := f.svc.NewRecoveryCodes(f.ctx, f.me, c); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(change, account.ErrBusy) || !errors.Is(erase, account.ErrBusy) {
+		t.Errorf("during a confirmation: %v, %v", change, erase)
 	}
 }

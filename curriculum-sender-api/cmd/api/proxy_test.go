@@ -4,6 +4,7 @@ package main
 
 import (
 	"crypto/tls"
+	"fmt"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -68,8 +69,8 @@ func TestPublishedBehindAnHTTPSProxy(t *testing.T) {
 	}
 	// One visitor's mistakes make only that visitor wait.
 	last := 0
-	for range 25 {
-		last = send("POST", "/api/session", `{"email":"x@example.com","password":"wrong"}`, own)
+	for i := range 21 { // a different e-mail each time: it is the address that has to wait
+		last = send("POST", "/api/session", fmt.Sprintf(`{"email":"x%d@example.com","password":"wrong"}`, i), own)
 	}
 	if last != http.StatusTooManyRequests {
 		t.Errorf("after many mistakes = %d, want 429", last)

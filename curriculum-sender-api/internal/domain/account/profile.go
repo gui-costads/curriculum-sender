@@ -63,7 +63,7 @@ type ProfileRepository interface {
 	FindOffer(ctx context.Context, id owner.ID, session TokenHash) (Challenge, error)
 	// ReplaceSecondFactor spends the offer and ends every other Session. It
 	// returns ErrChallengeInvalid if the offer was used by another request.
-	ReplaceSecondFactor(ctx context.Context, step SecondStep, by Change) error
+	ReplaceSecondFactor(ctx context.Context, attemptID int64, step SecondStep, by Change) error
 	ReplaceRecoveryCodes(ctx context.Context, attemptID int64, step SecondStep, codes []TokenHash, by Change) error
 	EndOtherSessions(ctx context.Context, by Change) error
 	// Delete erases the Owner of the context with everything they have. It

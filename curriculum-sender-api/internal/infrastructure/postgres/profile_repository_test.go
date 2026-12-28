@@ -158,13 +158,18 @@ func TestProfileRepository_Changes(t *testing.T) {
 		t.Fatalf("offer = %+v, %v", got, err)
 	}
 	step := account.SecondStep{Factor: got.Factor(), NewCodes: []account.TokenHash{account.HashToken("three")}}
-	if err := r.ReplaceSecondFactor(ctx, step, by); err != nil {
+	beginCode(t, r, a, at) // a mistake
+	id, _ = beginCode(t, r, a, at)
+	if err := r.ReplaceSecondFactor(ctx, id, step, by); err != nil {
 		t.Fatal(err)
 	}
 	if f, err := r.FindSecondFactor(ctx, a.OwnerID()); err != nil || f.Key() != offer.Factor().Key() || rowCount(t, db, "recovery_codes") != 1 {
 		t.Errorf("factor not replaced, or the old codes still work: %v", err)
 	}
-	if err := r.ReplaceSecondFactor(ctx, step, by); !errors.Is(err, account.ErrChallengeInvalid) {
+	if _, seen := beginCode(t, r, a, at); seen.Count != 0 {
+		t.Errorf("mistakes after activating: %+v", seen)
+	}
+	if err := r.ReplaceSecondFactor(ctx, id, step, by); !errors.Is(err, account.ErrChallengeInvalid) {
 		t.Errorf("the same offer again: %v", err)
 	}
 
@@ -249,6 +254,24 @@ func TestProfileRepository_ShowsThePasswordWithoutTheCode(t *testing.T) {
 	signIn(t, r, a, at.Add(3*time.Hour), account.TokenHash{})
 	if n := shown(); n != 2 {
 		t.Errorf("left unfinished: %d shown, want 2", n)
+	}
+}
+
+// Whoever knows the password could otherwise hide that behind wrong ones,
+// which anyone can make.
+func TestProfileRepository_MistakesDoNotHideTheRest(t *testing.T) {
+	_, r, a := newSessionRepo(t)
+	at := invitedAt.Add(time.Hour)
+	signIn(t, r, a, at, account.TokenHash{})
+	for range 40 {
+		counts(t, r, attempt(a, "198.51.100.9", at))
+	}
+	p, err := r.FindProfile(context.Background(), a.OwnerID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Events) < 6 || len(p.Events) > 30 || p.Events[0].Kind != "sign_in_failed" || p.Events[len(p.Events)-1].Kind != "signed_in" {
+		t.Errorf("%d events, want some mistakes and then the sign-in: %+v", len(p.Events), p.Events)
 	}
 }
 

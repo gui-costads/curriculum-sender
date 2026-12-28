@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/gui-costads/curriculum-sender/curriculum-sender-api/internal/domain/account"
@@ -18,9 +17,7 @@ type AccountService struct {
 	repo   account.Repository
 	hasher account.Hasher
 	now    func() time.Time
-	// accepting has the hash of each link being used right now. A
-	// sync.Map is a map several requests can use at once.
-	accepting sync.Map
+	links  turns // a link is spent only at the end, so it could be sent many times
 }
 
 func NewAccountService(repo account.Repository, hasher account.Hasher, now func() time.Time) *AccountService {
@@ -77,16 +74,6 @@ func (s *AccountService) invitation(ctx context.Context, hash account.TokenHash)
 	return inv, inv.Check(s.now())
 }
 
-// use lets one request at a time use a link (account.ErrBusy): it is spent
-// only at the end, so the same request sent many times would otherwise fill
-// the queue of hashes everyone signs in through. Call done at the end.
-func (s *AccountService) use(link account.TokenHash) (done func(), err error) {
-	if _, busy := s.accepting.LoadOrStore(link, true); busy {
-		return nil, account.ErrBusy
-	}
-	return func() { s.accepting.Delete(link) }, nil
-}
-
 // hashNew checks and hashes a chosen password. It comes after the link was
 // found valid: the hash is expensive, and nothing else may cause one.
 func (s *AccountService) hashNew(ctx context.Context, password string, e account.Email) (string, error) {
@@ -103,7 +90,7 @@ func (s *AccountService) hashNew(ctx context.Context, password string, e account
 // Accept creates the Account of whoever holds the token.
 func (s *AccountService) Accept(ctx context.Context, token, password string) (account.Account, error) {
 	hash := account.HashToken(token)
-	done, err := s.use(hash)
+	done, err := s.links.take(hash)
 	if err != nil {
 		return account.Account{}, err
 	}
@@ -216,7 +203,7 @@ func (s *AccountService) recoveryLink(ctx context.Context, hash account.TokenHas
 // unless the link was made to remove it.
 func (s *AccountService) ResetPassword(ctx context.Context, token, password, address string) error {
 	hash := account.HashToken(token)
-	done, err := s.use(hash)
+	done, err := s.links.take(hash)
 	if err != nil {
 		return err
 	}

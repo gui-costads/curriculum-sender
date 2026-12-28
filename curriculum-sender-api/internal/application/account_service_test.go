@@ -92,7 +92,10 @@ func (f *fakeAccounts) SetMonthlyLimit(_ context.Context, id owner.ID, microUSD 
 	return nil
 }
 
-type fakeHasher struct{ calls, verified int }
+type fakeHasher struct {
+	calls, verified int
+	during          func() // runs once, in the middle of a Verify
+}
 
 func (h *fakeHasher) Hash(_ context.Context, p string) (string, error) {
 	h.calls++
@@ -101,6 +104,10 @@ func (h *fakeHasher) Hash(_ context.Context, p string) (string, error) {
 
 func (h *fakeHasher) Verify(_ context.Context, p, hash string) (bool, error) {
 	h.verified++
+	if f := h.during; f != nil {
+		h.during = nil
+		f()
+	}
 	return hash == "hashed:"+p, nil
 }
 

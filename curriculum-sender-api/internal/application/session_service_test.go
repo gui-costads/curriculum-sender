@@ -291,3 +291,33 @@ func TestSessionService_WaitingCostsNothing(t *testing.T) {
 		t.Errorf("malformed e-mail: %v", err)
 	}
 }
+
+// A right password is no mistake, so nothing would make its owner wait: the
+// same request sent many times would fill the queue everyone signs in through.
+func TestSessionService_OnePasswordAtATime(t *testing.T) {
+	now := time.Now()
+	svc, sessions, _, hasher := newSessionFixture(t, &now)
+	ctx := context.Background()
+	in := SignIn{Email: "ada@example.com", Password: goodPassword, Address: "2001:db8:1:2::/64"}
+	var same, elsewhere error
+	hasher.during = func() {
+		again := in
+		again.Address = "2001:db8:1:3::/64" // the same connection has many of these
+		_, same = svc.SignIn(ctx, again)
+		again.Address = "203.0.113.7"
+		_, elsewhere = svc.SignIn(ctx, again)
+	}
+	if _, err := svc.SignIn(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(same, account.ErrBusy) || len(sessions.attempts) != 2 {
+		t.Errorf("at the same time: %v, %d attempts; want ErrBusy, not counted as a try", same, len(sessions.attempts))
+	}
+	// A stranger's requests must not keep the person out.
+	if elsewhere != nil {
+		t.Errorf("from elsewhere: %v", elsewhere)
+	}
+	if _, err := svc.SignIn(ctx, in); err != nil {
+		t.Errorf("afterwards: %v", err)
+	}
+}

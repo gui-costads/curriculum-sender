@@ -28,6 +28,7 @@ type SessionService struct {
 	hasher   account.Hasher
 	draw     DrawQR
 	now      func() time.Time
+	checking turns
 }
 
 func NewSessionService(accounts account.Repository, sessions account.SessionRepository, hasher account.Hasher, draw DrawQR, now func() time.Time) *SessionService {
@@ -86,7 +87,14 @@ func (s *SessionService) SignIn(ctx context.Context, in SignIn) (PendingSignIn, 
 		return PendingSignIn{}, fmt.Errorf("finding the account: %w", err)
 	}
 	now := s.now()
-	attempt, err := s.sessions.BeginAttempt(ctx, account.NewAttempt(email, a.OwnerID(), in.Address, now),
+	try := account.NewAttempt(email, a.OwnerID(), in.Address, now)
+	// The network too: by e-mail alone, a stranger could keep the person out.
+	done, err := s.checking.take([2]any{try.Subject, try.Network})
+	if err != nil {
+		return PendingSignIn{}, err
+	}
+	defer done()
+	attempt, err := s.sessions.BeginAttempt(ctx, try,
 		func(person, address, network account.Failures) error {
 			return account.CheckAttempt(person, address, network, now)
 		})

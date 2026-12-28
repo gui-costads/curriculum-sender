@@ -24,6 +24,8 @@ import { FieldErrors } from '../../shared/field-errors';
 })
 export class SecondFactor {
   readonly setup = input<SecondFactorSetup>();
+  /** The button, when it is not part of signing in. */
+  readonly action = input<string>();
   readonly sending = input.required<boolean>();
   readonly entered = output<string>();
 

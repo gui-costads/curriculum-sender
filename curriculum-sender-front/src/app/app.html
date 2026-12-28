@@ -6,7 +6,7 @@
   @if (state() === 'signed-in') {
     <div class="menu">
       <p class="who">
-        <span class="email">{{ email() }}</span>
+        <a class="email" routerLink="/conta" title="Minha conta">{{ email() }}</a>
         <button type="button" class="sign-out btn-quiet" (click)="signOut()">Sair</button>
       </p>
       <nav aria-label="Principal">

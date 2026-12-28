@@ -1,16 +1,14 @@
 import { Component, afterNextRender, inject, signal } from '@angular/core';
-import { FormField, form, required, submit, validate } from '@angular/forms/signals';
+import { FormField, form, submit } from '@angular/forms/signals';
 import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../api/api.service';
 import { FieldErrors } from '../../shared/field-errors';
 import { PageHeader } from '../../shared/ui/page-header';
 import { ProblemBox } from '../../shared/ui/problem-box';
+import { newPasswordRules } from '../new-password-rules';
 import { Session } from '../session';
 import { sessionErrorMessage } from '../session-errors';
-
-/** Same limit as the API (account.CheckPassword), in characters, not bytes. */
-const MIN_PASSWORD = 12;
 
 type Link = 'invitation' | 'recovery';
 
@@ -38,20 +36,7 @@ export class NewPassword {
   protected readonly email = signal<string | null>(null);
 
   private readonly model = signal({ password: '', repeated: '' });
-  // Written twice: a typo here would lock the person out of the new account.
-  protected readonly passwordForm = form(this.model, (f) => {
-    required(f.password, { message: 'Escolha uma senha.' });
-    validate(f.password, ({ value }) =>
-      value() && [...value()].length < MIN_PASSWORD
-        ? { kind: 'short', message: `A senha precisa ter pelo menos ${MIN_PASSWORD} caracteres.` }
-        : undefined,
-    );
-    validate(f.repeated, ({ value, valueOf }) =>
-      value() !== valueOf(f.password)
-        ? { kind: 'different', message: 'As duas senhas não são iguais.' }
-        : undefined,
-    );
-  });
+  protected readonly passwordForm = form(this.model, newPasswordRules);
 
   protected readonly sending = signal(false);
   protected readonly problem = signal<string | null>(null);

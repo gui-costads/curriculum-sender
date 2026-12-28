@@ -34,6 +34,11 @@ export const routes: Routes = [
     loadComponent: () => import('./resume/resume-page/resume-page').then((m) => m.ResumePage),
   },
   {
+    path: 'conta',
+    title: 'Minha conta',
+    loadComponent: () => import('./account/account-page').then((m) => m.AccountPage),
+  },
+  {
     path: 'convite',
     title: 'Aceitar convite',
     // This one and the next are the only pages that need no session (see App).

@@ -97,6 +97,11 @@ export class Session {
   /** Fails, and changes nothing, if the API did not end the session. */
   async signOut(): Promise<void> {
     await firstValueFrom(this.api.signOut());
+    this.end();
+  }
+
+  /** The session is over for good (signed out, account deleted): clears every tab. */
+  end(): void {
     this.tabs.tell(null);
     this.startOver();
   }

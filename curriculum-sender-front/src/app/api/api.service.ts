@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
+  Account,
   Additions,
   ApiError,
   ChatAnswer,
@@ -17,6 +18,7 @@ import {
   JobQuestions,
   MonthlyUsageList,
   PendingSignIn,
+  SecondFactorSetup,
   Resume,
   ResumeVersion,
   SignedIn,
@@ -80,6 +82,42 @@ export class ApiService {
     return this.http.post<void>('/api/recovery/accept', { token, password });
   }
 
+  getAccount(): Observable<Account> {
+    return this.http.get<Account>('/api/account');
+  }
+
+  /** Ends every other session. */
+  changePassword(password: string, newPassword: string): Observable<void> {
+    return this.http.post<void>('/api/account/password', { password, newPassword });
+  }
+
+  /** A new app: the current one works until activateSecondFactor. */
+  offerSecondFactor(password: string, code: string): Observable<SecondFactorSetup> {
+    return this.http.post<SecondFactorSetup>('/api/account/second-factor', { password, code });
+  }
+
+  /** The new app's first code; answers with new recovery codes. */
+  activateSecondFactor(code: string): Observable<string[]> {
+    return this.http
+      .post<{ recoveryCodes: string[] }>('/api/account/second-factor/activation', { code })
+      .pipe(map((body) => body.recoveryCodes));
+  }
+
+  renewRecoveryCodes(password: string, code: string): Observable<string[]> {
+    return this.http
+      .post<{ recoveryCodes: string[] }>('/api/account/recovery-codes', { password, code })
+      .pipe(map((body) => body.recoveryCodes));
+  }
+
+  endOtherSessions(): Observable<void> {
+    return this.http.delete<void>('/api/account/sessions');
+  }
+
+  /** Erases the account and all its data. It cannot be undone. */
+  deleteAccount(password: string, code: string): Observable<void> {
+    return this.http.post<void>('/api/account/deletion', { password, code });
+  }
+
   /**
    * Whether Claude can be called (key accepted, model known). Free: the API
    * asks Anthropic about the model and generates nothing. Fails with the
@@ -89,12 +127,12 @@ export class ApiService {
     return this.http.get<unknown>('/api/llm/status').pipe(map(() => undefined));
   }
 
-  /** The job terms the coverage leaves out (company, footer links...). */
   /** The Claude spend per month (estimates; the bill is in the Console). */
   getMonthlyUsage(): Observable<MonthlyUsageList> {
     return this.http.get<MonthlyUsageList>('/api/usage/monthly');
   }
 
+  /** The job terms the coverage leaves out (company, footer links...). */
   getIgnoredTerms(): Observable<string[]> {
     return this.http
       .get<IgnoredTerms>('/api/coverage/ignored-terms')

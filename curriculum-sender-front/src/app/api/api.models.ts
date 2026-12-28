@@ -304,3 +304,13 @@ export interface ApiError {
   error: string;
   details?: string[];
 }
+
+/** "Minha conta": who it is, where it is open and what happened lately. */
+export interface Account {
+  email: string;
+  createdAt: string;
+  recoveryCodesLeft: number;
+  sessions: { createdAt: string; lastUsedAt: string; address?: string; current: boolean }[];
+  /** The latest first; kinds in account/security-events.ts. */
+  events: { at: string; kind: string; address: string }[];
+}

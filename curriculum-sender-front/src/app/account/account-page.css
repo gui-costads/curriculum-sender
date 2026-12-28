@@ -1,0 +1,39 @@
+section {
+  max-width: 44rem;
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--rule);
+}
+
+.change {
+  border-top: 0;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-4);
+}
+
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+li .meta {
+  display: block;
+}
+
+.delete-account {
+  color: var(--mark);
+  border-color: var(--mark);
+}

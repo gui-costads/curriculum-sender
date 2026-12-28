@@ -1,0 +1,162 @@
+<app-page-header title="Minha conta" kicker="Acesso e dados" />
+
+@if (done(); as message) {
+  <p role="status" class="notice">{{ message }}</p>
+}
+@if (problem(); as message) {
+  <app-problem-box [message]="message" />
+}
+
+@if (change(); as c) {
+  <section class="change">
+    @switch (c.kind) {
+      @case ('password') {
+        <h3>Trocar a senha</h3>
+        <p class="hint">A conta sai de todos os outros aparelhos em que está aberta.</p>
+        <app-change-password
+          [sending]="sending()"
+          (changed)="changePassword($event)"
+          (cancelled)="close()"
+        />
+      }
+      @case ('factor') {
+        <h3>Trocar o aplicativo autenticador</h3>
+        <p class="hint">O atual continua valendo até você confirmar o novo.</p>
+        <app-confirm-form
+          action="Continuar"
+          [sending]="sending()"
+          (confirmed)="offer($event)"
+          (cancelled)="close()"
+        />
+      }
+      @case ('setup') {
+        <h3>Configurar o aplicativo novo</h3>
+        <app-second-factor
+          [setup]="c.setup"
+          action="Ativar"
+          [sending]="sending()"
+          (entered)="activate($event)"
+        />
+        <button type="button" class="btn-quiet" (click)="close()">Cancelar</button>
+      }
+      @case ('renew') {
+        <h3>Refazer os códigos de recuperação</h3>
+        <app-confirm-form
+          action="Refazer códigos"
+          [sending]="sending()"
+          (confirmed)="renew($event)"
+          (cancelled)="close()"
+        />
+      }
+      @case ('codes') {
+        <h3>Códigos de recuperação</h3>
+        <app-recovery-codes [codes]="c.codes" [lead]="c.lead" (kept)="finish(null)" />
+      }
+      @case ('delete') {
+        <h3>Excluir a conta</h3>
+        <p>
+          Apaga a sua conta e tudo o que é seu: todas as versões do currículo, as vagas, os
+          currículos ajustados, as cartas e o histórico de acessos e de gasto. É na hora e
+          <strong>não dá para desfazer</strong>. Se quiser guardar algum currículo, baixe o PDF
+          antes.
+        </p>
+        <p class="hint">
+          Backups antigos do banco, se existirem, ficam com quem cuida desta instalação.
+        </p>
+        <app-confirm-form
+          action="Excluir para sempre"
+          [sending]="sending()"
+          (confirmed)="erase($event)"
+          (cancelled)="close()"
+        />
+      }
+    }
+  </section>
+} @else if (account.error()) {
+  <app-problem-box message="Não consegui carregar a sua conta. Tente abrir a página de novo." />
+} @else if (account.value(); as a) {
+  <dl>
+    <dt>E-mail</dt>
+    <dd>{{ a.email }}</dd>
+    <dt>Conta criada</dt>
+    <dd>{{ a.createdAt | date: 'dd/MM/yyyy' }}</dd>
+    @if (budget(); as spent) {
+      <dt>Claude neste mês</dt>
+      <dd>{{ spent }}</dd>
+    }
+  </dl>
+
+  <section>
+    <h3>Senha e segundo fator</h3>
+    <p>
+      @if (a.recoveryCodesLeft === 0) {
+        <strong>Você não tem mais códigos de recuperação.</strong> Sem eles, perder o celular exige
+        ajuda de quem cuida desta instalação.
+      } @else {
+        Restam {{ a.recoveryCodesLeft }} códigos de recuperação.
+      }
+    </p>
+    <div class="row">
+      <button type="button" class="change-password btn" (click)="start('password')">
+        Trocar senha
+      </button>
+      <button type="button" class="change-factor btn" (click)="start('factor')">
+        Trocar aplicativo
+      </button>
+      <button type="button" class="renew-codes btn" (click)="start('renew')">
+        Refazer códigos
+      </button>
+    </div>
+  </section>
+
+  <section>
+    <h3>Onde a conta está aberta</h3>
+    <ul class="sessions">
+      @for (s of a.sessions; track $index) {
+        <li>
+          Último uso em {{ s.lastUsedAt | date: 'dd/MM/yyyy HH:mm' }}
+          @if (s.current) {
+            <strong>· este navegador</strong>
+          }
+          <span class="meta">
+            aberta em {{ s.createdAt | date: 'dd/MM/yyyy' }}
+            @if (s.address) {
+              · {{ s.address }}
+            }
+          </span>
+        </li>
+      }
+    </ul>
+    <p class="hint">O último uso é anotado de hora em hora.</p>
+    @if (a.sessions.length > 1) {
+      <button type="button" class="end-others btn" [disabled]="sending()" (click)="endOthers()">
+        Encerrar as outras
+      </button>
+    }
+  </section>
+
+  <section>
+    <h3>Acessos recentes</h3>
+    <p class="hint">
+      Não reconhece uma entrada, ou uma senha certa sem o código depois? Troque a senha.
+    </p>
+    <ul class="events">
+      @for (e of a.events; track $index) {
+        <li>
+          {{ describeEvent(e.kind) }}
+          <span class="meta">{{ e.at | date: 'dd/MM/yyyy HH:mm' }} · {{ e.address }}</span>
+        </li>
+      }
+    </ul>
+  </section>
+
+  <section>
+    <h3>Excluir a conta</h3>
+    <p>Apaga a conta e todos os seus dados, na hora.</p>
+    <button type="button" class="delete-account btn" (click)="start('delete')">
+      Excluir minha conta
+    </button>
+  </section>
+} @else {
+  <p role="status" class="working">Carregando…</p>
+}

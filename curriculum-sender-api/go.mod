@@ -5,7 +5,7 @@ go 1.26.1
 toolchain go1.26.12
 
 require (
-	github.com/anthropics/anthropic-sdk-go/v2 v2.19.0
+	github.com/anthropics/anthropic-sdk-go/v2 v2.26.0
 	github.com/jackc/pgx/v5 v5.13.0
 	golang.org/x/crypto v0.62.0
 	golang.org/x/net v0.65.0

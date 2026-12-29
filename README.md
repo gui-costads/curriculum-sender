@@ -63,6 +63,14 @@ sai bem mais barato (veja `ANTHROPIC_MODEL` abaixo e os
 
 ## Instalação
 
+```powershell
+git clone https://github.com/gui-costads/curriculum-sender.git
+cd curriculum-sender
+```
+
+Os comandos de cada passo partem desta pasta. No Windows, se o PowerShell responder que a
+execução de scripts está desabilitada ao usar `npm` ou `npx`, escreva `npm.cmd` e `npx.cmd`.
+
 ### 1. Banco de dados
 
 Crie um usuário e dois bancos (o de teste é apagado pelos testes de integração):
@@ -85,7 +93,9 @@ cd curriculum-sender-api
 Copy-Item .env.example .env     # Linux/macOS: cp .env.example .env
 ```
 
-Edite o `.env` (ele é ignorado pelo git — nunca o commite):
+Edite o `.env` (ele é ignorado pelo git — nunca o commite). Para subir, bastam a senha do banco em
+`DATABASE_URL` e a `SECOND_FACTOR_KEY`. Se a senha tiver símbolos como `@`, `/` ou `#`,
+escreva-os codificados (`%40`, `%2F`, `%23`):
 
 | Variável | O que é |
 |---|---|

@@ -13,27 +13,27 @@ const resume: TailoredContent = {
   summary: 'Builds APIs.',
   contact: {
     email: 'ada@example.com',
-    phone: '+55 98 0000-0000',
-    location: 'São Luís, MA',
+    phone: '+55 11 0000-0000',
+    location: 'Curitiba, PR',
     links: [
       { label: 'GitHub', url: 'https://github.com/ada' },
       { label: 'Evil', url: 'javascript:alert(1)' },
     ],
   },
-  skills: ['Java', 'Spring Boot'],
+  skills: ['Go', 'PostgreSQL'],
   experiences: [
     {
       company: 'Acme',
       role: 'Developer',
-      startDate: '2023-12',
+      startDate: '2020-03',
       endDate: null,
-      highlights: [{ text: 'Raised coverage from 5% to 70%.', source: 1 }],
+      highlights: [{ text: 'Cut the build from 20 to 8 minutes.', source: 1 }],
     },
     {
       company: 'Beta',
       role: 'Intern',
-      startDate: '2022-01',
-      endDate: '2023-06',
+      startDate: '2017-08',
+      endDate: '2020-02',
       highlights: [],
     },
   ],
@@ -46,18 +46,18 @@ const resume: TailoredContent = {
     { name: 'Notes', url: 'javascript:alert(2)', highlights: [] },
   ],
   education: [
-    { institution: 'UFMA', degree: 'Computer Science', startDate: '2018-03', endDate: '2022-12' },
+    { institution: 'USP', degree: 'Computer Science', startDate: '2013-02', endDate: '2016-11' },
   ],
-  certifications: [{ name: 'AWS Cloud Practitioner', issuer: 'AWS', date: '2024-12' }],
-  languages: [{ name: 'Inglês', level: 'B2' }],
+  certifications: [{ name: 'Example Cloud Basics', issuer: 'Example', date: '2021-05' }],
+  languages: [{ name: 'Inglês', level: 'C1' }],
 };
 
 const detail: JobPostingDetail = {
   jobPosting: {
     id: 'a1',
     url: 'https://jobs.example.com/1',
-    title: 'Java Jr',
-    company: 'Estapar',
+    title: 'Go Developer',
+    company: 'Contoso',
     createdAt: '',
   },
   tailoredResumes: [
@@ -96,16 +96,16 @@ describe('PrintResume', () => {
     expect(page.querySelector('h1')?.textContent).toContain('Ada Lovelace');
     expect(text()).toContain('Backend Developer');
     expect(text()).toContain('ada@example.com');
-    expect(text()).toContain('São Luís, MA');
+    expect(text()).toContain('Curitiba, PR');
     expect(text()).toContain('Builds APIs.');
-    expect(text()).toContain('Java · Spring Boot');
+    expect(text()).toContain('Go · PostgreSQL');
     expect(text()).toContain('Developer — Acme');
-    expect(text()).toContain('12/2023 – atual');
-    expect(text()).toContain('01/2022 – 06/2023');
-    expect(text()).toContain('Raised coverage from 5% to 70%.');
-    expect(text()).toContain('Computer Science — UFMA');
-    expect(text()).toContain('AWS Cloud Practitioner — AWS (12/2024)');
-    expect(text()).toContain('Inglês: B2');
+    expect(text()).toContain('03/2020 – atual');
+    expect(text()).toContain('08/2017 – 02/2020');
+    expect(text()).toContain('Cut the build from 20 to 8 minutes.');
+    expect(text()).toContain('Computer Science — USP');
+    expect(text()).toContain('Example Cloud Basics — Example (05/2021)');
+    expect(text()).toContain('Inglês: C1');
     expect(text()).not.toContain('Older');
   });
 
@@ -141,7 +141,7 @@ describe('PrintResume', () => {
     await fixture.whenStable();
 
     expect(text()).toContain('Experience');
-    expect(text()).toContain('12/2023 – Present');
+    expect(text()).toContain('03/2020 – Present');
     expect(text()).not.toContain('Experiência');
   });
 
@@ -158,7 +158,7 @@ describe('PrintResume', () => {
   it('names the file after the person and the company', async () => {
     await render('t2');
 
-    expect(TestBed.inject(Title).getTitle()).toBe('Currículo - Ada Lovelace - Estapar');
+    expect(TestBed.inject(Title).getTitle()).toBe('Currículo - Ada Lovelace - Contoso');
   });
 
   it('says so when the tailored resume does not exist', async () => {

@@ -14,7 +14,7 @@ const posting = (
 });
 
 const list = [
-  posting('Desenvolvedor Back-end Java', 'Estapar'),
+  posting('Desenvolvedor Back-end Java', 'Contoso'),
   posting('Engenheira de Software', 'Ação Digital'),
   posting('Go Developer', 'Acme', 'https://boards.greenhouse.io/acme/42'),
 ];
@@ -28,7 +28,7 @@ describe('searchPostings', () => {
   it('finds by title or company, ignoring case and accents', () => {
     expect(titles(searchPostings(list, 'JAVA'))).toEqual(['Desenvolvedor Back-end Java']);
     expect(titles(searchPostings(list, 'acao'))).toEqual(['Engenheira de Software']);
-    expect(titles(searchPostings(list, 'estapar'))).toEqual(['Desenvolvedor Back-end Java']);
+    expect(titles(searchPostings(list, 'contoso'))).toEqual(['Desenvolvedor Back-end Java']);
   });
 
   it('finds by the site of the link', () => {
@@ -36,7 +36,7 @@ describe('searchPostings', () => {
   });
 
   it('needs every word, in any order', () => {
-    expect(titles(searchPostings(list, 'java estapar'))).toEqual(['Desenvolvedor Back-end Java']);
+    expect(titles(searchPostings(list, 'java contoso'))).toEqual(['Desenvolvedor Back-end Java']);
     expect(titles(searchPostings(list, 'java acme'))).toEqual([]);
   });
 

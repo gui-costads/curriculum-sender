@@ -31,10 +31,10 @@ func TestIgnoredTermsRepository(t *testing.T) {
 		t.Errorf("never saved: Get = %v, want an empty list", got)
 	}
 
-	if err := repo.Save(ctx, list("Linkedin", "Estapar")); err != nil {
+	if err := repo.Save(ctx, list("Linkedin", "Contoso")); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-	if got, want := read(), []string{"Estapar", "Linkedin"}; !reflect.DeepEqual(got, want) {
+	if got, want := read(), []string{"Contoso", "Linkedin"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("Get = %v, want %v", got, want)
 	}
 

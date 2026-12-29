@@ -347,7 +347,7 @@ func TestDetectFabrication_ThePersonsOwnEmailIsFine(t *testing.T) {
 func TestDetectFabrication_OrdinaryWordsFromTheJobTitlePass(t *testing.T) {
 	// Job titles capitalize ordinary words ("Back-end"); used in a sentence
 	// they are written in lower case, which tells them apart from names
-	// such as Kotlin. (Real case: an Estapar job, tailored by Claude Haiku.)
+	// such as Kotlin. (Seen in a real job, tailored by Claude Haiku.)
 	c := tailored(t)
 	c.Summary = "Go developer who wants to work on back-end development."
 	job := "Desenvolvedor(a) Back-end Java Jr\nBuscamos pessoa para atuar com Java."

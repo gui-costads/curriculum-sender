@@ -89,13 +89,13 @@ describe('ApiService', () => {
   });
 
   it('replaces the ignored terms and returns them as stored', async () => {
-    const result = firstValueFrom(api.saveIgnoredTerms(['linkedin', 'Estapar']));
+    const result = firstValueFrom(api.saveIgnoredTerms(['linkedin', 'Contoso']));
 
     const req = http.expectOne({ method: 'PUT', url: '/api/coverage/ignored-terms' });
-    expect(req.request.body).toEqual({ terms: ['linkedin', 'Estapar'] });
-    req.flush({ terms: ['Estapar', 'linkedin'] });
+    expect(req.request.body).toEqual({ terms: ['linkedin', 'Contoso'] });
+    req.flush({ terms: ['Contoso', 'linkedin'] });
 
-    expect(await result).toEqual(['Estapar', 'linkedin']);
+    expect(await result).toEqual(['Contoso', 'linkedin']);
   });
 
   it('lists job postings', async () => {

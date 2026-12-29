@@ -11,12 +11,12 @@ import (
 // (the company's name, social networks in a page footer). It only filters
 // the coverage: the fabrication check never sees it.
 func TestNewIgnoredTerms(t *testing.T) {
-	got, err := NewIgnoredTerms([]string{" Linkedin ", "Estapar", "", "linkedin", "Facebook"})
+	got, err := NewIgnoredTerms([]string{" Linkedin ", "Contoso", "", "linkedin", "Facebook"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Trimmed, blanks dropped, repeats (any case) kept once, sorted.
-	want := []string{"Estapar", "Facebook", "Linkedin"}
+	want := []string{"Contoso", "Facebook", "Linkedin"}
 	if !reflect.DeepEqual(got.Terms(), want) {
 		t.Errorf("Terms() = %v, want %v", got.Terms(), want)
 	}

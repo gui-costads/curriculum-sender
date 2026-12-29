@@ -151,7 +151,7 @@ func TestRoutes_AnotherOwnersDataDoesNotExist(t *testing.T) {
 		}
 	}
 	// Bia's first resume is version 1, whatever Ada has.
-	rec := as(bia, "PUT", "/api/resume", `{"name":"Bia","education":[{"institution":"UFMA","degree":"CS"}]}`)
+	rec := as(bia, "PUT", "/api/resume", `{"name":"Bia","education":[{"institution":"USP","degree":"CS"}]}`)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"version":1`) {
 		t.Errorf("Bia's first save = %d %s, want version 1", rec.Code, rec.Body)
 	}

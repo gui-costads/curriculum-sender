@@ -42,12 +42,12 @@ func TestIgnoredTerms_GetEmpty(t *testing.T) {
 func TestIgnoredTerms_PutThenGet(t *testing.T) {
 	router := newIgnoredRouter(&fakeIgnoredTerms{})
 
-	put := do(t, router, http.MethodPut, "/api/coverage/ignored-terms", `{"terms": ["Linkedin", " linkedin", "Estapar"]}`)
-	if put.Code != http.StatusOK || strings.TrimSpace(put.Body.String()) != `{"terms":["Estapar","Linkedin"]}` {
+	put := do(t, router, http.MethodPut, "/api/coverage/ignored-terms", `{"terms": ["Linkedin", " linkedin", "Contoso"]}`)
+	if put.Code != http.StatusOK || strings.TrimSpace(put.Body.String()) != `{"terms":["Contoso","Linkedin"]}` {
 		t.Errorf("PUT = %d %s, want 200 with the list as stored", put.Code, put.Body)
 	}
 	get := do(t, router, http.MethodGet, "/api/coverage/ignored-terms", "")
-	if strings.TrimSpace(get.Body.String()) != `{"terms":["Estapar","Linkedin"]}` {
+	if strings.TrimSpace(get.Body.String()) != `{"terms":["Contoso","Linkedin"]}` {
 		t.Errorf("GET = %s", get.Body)
 	}
 }

@@ -340,27 +340,27 @@ trocar `GOTMPDIR` não resolve de forma confiável. Rode os comandos Go pelo **W
 enxerga o mesmo código em `/mnt/c/...` e não passa pelo Smart App Control:
 
 ```powershell
-wsl --cd C:\Users\guilherme\Desktop\projetos\curriculum-sender\curriculum-sender-api sh scripts/test.sh
+wsl --cd $PWD sh scripts/test.sh
 ```
 
 `go vet ./...`, `gofmt -l .`, `go build` e `go run ./cmd/api` funcionam direto no Windows (só os binários de teste são bloqueados). Por isso a API roda no Windows e alcança o Postgres em `localhost`.
 
 Os testes de integração rodam no WSL, que enxerga o Postgres do Windows em `localhost` graças ao
-*networking mirrored* (`networkingMode=mirrored` em `%UserProfile%\.wslconfig`, já ativado nesta máquina).
+*networking mirrored* (`networkingMode=mirrored` em `%UserProfile%\.wslconfig`).
 Eles leem `DATABASE_URL_TEST` do `.env`:
 
 ```powershell
-wsl --cd C:\Users\guilherme\Desktop\projetos\curriculum-sender\curriculum-sender-api sh scripts/test.sh integration
+wsl --cd $PWD sh scripts/test.sh integration
 ```
 
 O `scripts/test.sh` lê o `DATABASE_URL_TEST` do `.env` sozinho. **Não monte o comando com aspas aninhadas no Windows PowerShell 5.1**: ele remove aspas internas ao chamar programas externos (ex.: `tr -d "\r"` chega ao `sh` como `tr -d \r`, que apaga as letras "r" da URL).
 O teste contra a **API real do Claude** (custa tokens, poucos centavos por execução) lê `ANTHROPIC_API_KEY`/`ANTHROPIC_MODEL` do `.env` — ou usa o login do `ant auth login`:
 
 ```powershell
-wsl --cd C:\Users\guilherme\Desktop\projetos\curriculum-sender\curriculum-sender-api sh scripts/test.sh llm
+wsl --cd $PWD sh scripts/test.sh llm
 ```
 
-Para o Claude: no Bash deste projeto, rode `wsl.exe --cd "C:/Users/guilherme/Desktop/projetos/curriculum-sender/curriculum-sender-api" sh scripts/test.sh [integration]`. O modo `llm` só com o OK do usuário (gasta dinheiro dele).
+Para o Claude: no Bash deste projeto, rode `wsl.exe --cd "$(pwd -W)" sh scripts/test.sh [integration]`. O modo `llm` só com o OK do usuário (gasta dinheiro dele).
 
 Front, a partir de `curriculum-sender-front/` (roda direto no Windows):
 
@@ -443,8 +443,7 @@ Fluxo real conferido: importação → salvar → vaga real → currículo ajust
 
 ### Falta (já decidido, ainda não feito)
 
-- **`SECOND_FACTOR_KEY` no `.env`:** criar com `accounts new-key` antes de subir a versão nova; sem ela a API não sobe.
-- **Convite do dono da instalação:** no banco real falta subir a versão nova (migrations 0013 a 0015) e aceitar um convite `--existing-data`; até lá, os dados antigos não aparecem para ninguém.
+- **Quem atualiza uma instalação de antes do login:** criar a `SECOND_FACTOR_KEY` com `accounts new-key` antes de subir (sem ela a API não sobe) e aceitar um convite `--existing-data`; até lá, os dados antigos não aparecem para ninguém.
 - **QR num celular de verdade:** os testes comparam o desenho com a matriz da biblioteca; nenhum aplicativo real leu o código ainda.
 - Safari pode recusar o cookie `Secure` em `http://localhost` (não testado; Chrome/Edge aceitam).
 - **Publicação de verdade:** o guia não foi seguido num servidor. O serviço do systemd passou no `systemd-analyze verify` (WSL) e o build para Linux funciona; Caddy, nginx, firewall e os comandos do servidor não foram executados.
@@ -459,7 +458,7 @@ Decisões nas ADRs 0002 (Owners por convite), 0003 (senha, sessão, segundo fato
 
 | # | Entrega | Detalhes decididos |
 |---|---|---|
-| 1 ✅ | Owner em todas as tabelas (feito; banco real migrado em 2026-12-26: ensaio numa cópia com mesmas linhas e mesmo hash, e a API confere) | Filtro obrigatório no Go + *Row-Level Security*; testes com dois Owners em cada rota (dado alheio = `404`). Ensaiar a migration numa cópia do banco; com dados antigos, a API se recusa a aplicá-la até uma variável de ambiente confirmar o backup. Os dados vão para um Owner ainda sem conta |
+| 1 ✅ | Owner em todas as tabelas (ensaiado numa cópia de um banco com dados: mesmas linhas e mesmo hash) | Filtro obrigatório no Go + *Row-Level Security*; testes com dois Owners em cada rota (dado alheio = `404`). Ensaiar a migration numa cópia do banco; com dados antigos, a API se recusa a aplicá-la até uma variável de ambiente confirmar o backup. Os dados vão para um Owner ainda sem conta |
 | 2 ✅ | Contas, senha e convite | Comando no servidor (sem tela de administração): link de uso único, 48 h; `--existing-data` liga o convite aos dados antigos; também desativa contas. Argon2id (`golang.org/x/crypto`); senha de 12+ caracteres, sem regra de composição, lista local de senhas comuns |
 | 3 ✅ | Entrar, sair e sessões | Cookie `HttpOnly`/`Secure`/`SameSite`, só o hash no banco; 7 dias sem uso ou 30 no total; espera crescente a partir de 5 erros (até 15 min, por e-mail + endereço, com teto por endereço), nunca bloqueio; mensagem única de erro; registro de segurança por 90 dias, sem segredos nem currículo |
 | 4 ✅ | Telas de entrar e aceitar convite | Todas as rotas protegidas; sessão vencida abre a entrada por cima da página, sem perder o digitado; se entrar outra pessoa, a página é limpa antes |

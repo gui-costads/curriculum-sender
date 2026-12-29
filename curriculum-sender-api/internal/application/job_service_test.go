@@ -182,11 +182,11 @@ func TestSaveIgnoredTerms(t *testing.T) {
 	repo := &fakeIgnored{}
 	svc := NewJobService(&fakeJobs{}, &fakeTailored{}, memory.NewResumeRepository(), repo, &fakeLetters{})
 
-	saved, err := svc.SaveIgnoredTerms(context.Background(), []string{"Linkedin", " linkedin", "Estapar"})
+	saved, err := svc.SaveIgnoredTerms(context.Background(), []string{"Linkedin", " linkedin", "Contoso"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"Estapar", "Linkedin"}
+	want := []string{"Contoso", "Linkedin"}
 	if !reflect.DeepEqual(saved.Terms(), want) || !reflect.DeepEqual(repo.list.Terms(), want) {
 		t.Errorf("saved %v, stored %v, want %v", saved.Terms(), repo.list.Terms(), want)
 	}
